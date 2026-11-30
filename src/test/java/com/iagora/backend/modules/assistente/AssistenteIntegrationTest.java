@@ -7,10 +7,16 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import com.iagora.backend.modules.comercial.assinatura.AssinaturaRepository;
+import com.iagora.backend.modules.comercial.assinatura.AssinaturaRequest;
+import com.iagora.backend.modules.comercial.assinatura.AssinaturaService;
+import com.iagora.backend.modules.comercial.planoAssinatura.PlanoAssinaturaRequest;
+import com.iagora.backend.modules.comercial.planoAssinatura.PlanoAssinaturaService;
 import com.iagora.backend.modules.identidade.autenticacao.User;
 import com.iagora.backend.modules.identidade.autenticacao.UserRepository;
 import com.iagora.backend.security.JwtService;
 import com.jayway.jsonpath.JsonPath;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -39,6 +45,10 @@ class AssistenteIntegrationTest {
   @Autowired private MockMvc mvc;
   @Autowired private JwtService jwt;
   @Autowired private UserRepository usuarios;
+  @Autowired private AssinaturaRepository assinaturas;
+  @Autowired private AssinaturaService assinaturaService;
+  @Autowired private PlanoAssinaturaService planos;
+  @Autowired private FranquiaGora franquia;
   @MockitoBean private GeminiService gemini;
 
   @Test
@@ -52,6 +62,16 @@ class AssistenteIntegrationTest {
       """;
     mvc.perform(post("/assistente/conversas").contentType("application/json").content(pergunta))
       .andExpect(status().isUnauthorized());
+    mvc.perform(auth(get("/assistente/acesso"), titular))
+      .andExpect(status().isOk()).andExpect(jsonPath("$.permitido").value(false));
+    mvc.perform(auth(post("/assistente/conversas"), titular).contentType("application/json").content(pergunta))
+      .andExpect(status().isForbidden());
+    var assinatura = criarAssinatura(titular);
+    mvc.perform(auth(get("/assistente/acesso"), titular))
+      .andExpect(status().isOk()).andExpect(jsonPath("$.permitido").value(false));
+    ativarAssinatura(assinatura);
+    mvc.perform(auth(get("/assistente/acesso"), titular))
+      .andExpect(status().isOk()).andExpect(jsonPath("$.permitido").value(true));
 
     when(gemini.responder(any(), any())).thenReturn(new GeminiService.Resposta(
       "Consulte suas receitas", List.of(new GeminiService.Link("Cozinha", "/cozinha")), null, null, null));
@@ -63,12 +83,17 @@ class AssistenteIntegrationTest {
     verify(gemini).responder(any(), registros.capture());
     assertThat(registros.getValue().toString()).contains("Receita da conta autenticada", "financas", "rotina", "despensa", "metasMudanca")
       .doesNotContain("Receita de outra conta", "Preparo privado");
+    for (int i = 1; i < 150; i++) franquia.reservar(titular);
+    mvc.perform(auth(post("/assistente/conversas"), titular).contentType("application/json").content(pergunta))
+      .andExpect(status().isTooManyRequests());
+    assinaturaService.cancelar(assinatura, titular);
+    mvc.perform(auth(get("/assistente/historico"), titular)).andExpect(status().isForbidden());
   }
 
   @Test
   void confirmaTarefaComExecucaoEAcessoSomenteDoTitular() throws Exception {
-    int titular = conta();
-    int outro = conta();
+    int titular = contaAssinante();
+    int outro = contaAssinante();
     String categoria = mvc.perform(auth(post("/categorias-tarefa"), titular).contentType("application/json")
         .content("{\"nome\":\"Casa\"}"))
       .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
@@ -99,8 +124,8 @@ class AssistenteIntegrationTest {
 
   @Test
   void confirmaGastoPagoNaDataInformadaComCategoriaDaPropriaConta() throws Exception {
-    int titular = conta();
-    int outro = conta();
+    int titular = contaAssinante();
+    int outro = contaAssinante();
 
     String criada = mvc.perform(auth(post("/categorias-financas"), titular).contentType("application/json")
         .content("{\"nome\":\"Alimentação\"}"))
@@ -128,8 +153,8 @@ class AssistenteIntegrationTest {
 
   @Test
   void historicoPersisteEditaEExcluiSomenteNaContaAutenticada() throws Exception {
-    int titular = conta();
-    int outro = conta();
+    int titular = contaAssinante();
+    int outro = contaAssinante();
     String caminho = "/assistente/historico";
     String conversa = caminho + "/" + UUID.randomUUID();
     String pedido = """
@@ -153,6 +178,24 @@ class AssistenteIntegrationTest {
     mvc.perform(auth(delete(conversa), titular)).andExpect(status().isNoContent());
     mvc.perform(auth(get(caminho), titular))
       .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+  }
+
+  private int contaAssinante() {
+    int usuario = conta();
+    ativarAssinatura(criarAssinatura(usuario));
+    return usuario;
+  }
+
+  private int criarAssinatura(int usuario) {
+    var plano = planos.cadastrar(new PlanoAssinaturaRequest(
+      "Plano IA " + UUID.randomUUID(), "Plano para teste", new BigDecimal("10.00"), null));
+    return assinaturaService.cadastrar(new AssinaturaRequest(plano.id()), usuario).id();
+  }
+
+  private void ativarAssinatura(int id) {
+    var assinatura = assinaturas.findById(id).orElseThrow();
+    assinatura.setStatus("ativa");
+    assinaturas.save(assinatura);
   }
 
   private int conta() {

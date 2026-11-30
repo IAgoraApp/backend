@@ -4,12 +4,16 @@ import com.iagora.backend.exception.RegraNegocioException;
 import com.iagora.backend.modules.comercial.pagamento.PagamentoRepository;
 import com.iagora.backend.modules.comercial.planoAssinatura.PlanoAssinatura;
 import com.iagora.backend.modules.comercial.planoAssinatura.PlanoAssinaturaService;
+import com.iagora.backend.modules.comercial.planoAssinatura.PlanoComercial;
 import com.iagora.backend.modules.identidade.autenticacao.User;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import jakarta.transaction.Transactional;
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -40,6 +44,28 @@ public class AssinaturaService {
     private static final List<String> ATUAIS = List.of("pendente", "ativa", "atrasada");
 
     @Transactional
+    public int limiteGora(Integer userId) {
+        return repository.findFirstByUser_IdAndUser_TipoAndStatusAndPlano_PrecoGreaterThanOrderByIdDesc(
+            userId, 1, "ativa", BigDecimal.ZERO)
+            .filter(item -> !item.mensalidadeVencida(LocalDateTime.now()))
+            .map(item -> PlanoComercial.limiteGora(item.getPlano().getCodigoComercial()))
+            .orElse(0);
+    }
+
+    @Transactional
+    public Set<Integer> empresasHolofoteAtivas(LocalDateTime agora) {
+        return repository.findByUser_TipoAndStatusAndPlano_CodigoComercialAndProximaCobrancaAfter(
+                2, "ativa", PlanoComercial.HOLOFOTE.name(), agora).stream()
+            .map(item -> item.getUser().getId())
+            .collect(Collectors.toSet());
+    }
+
+    public boolean temHolofoteAtivo(Integer usuarioId, LocalDateTime agora) {
+        return repository.existsByUser_IdAndUser_TipoAndStatusAndPlano_CodigoComercialAndProximaCobrancaAfter(
+            usuarioId, 2, "ativa", PlanoComercial.HOLOFOTE.name(), agora);
+    }
+
+    @Transactional
     public AssinaturaResponse cadastrar(AssinaturaRequest request, Integer userId) {
         var user = entityManager.find(User.class, userId, LockModeType.PESSIMISTIC_WRITE);
         if (user == null) {
@@ -50,7 +76,7 @@ public class AssinaturaService {
         }
         var item = new Assinatura();
         item.setUser(user);
-        item.setPlano(planoAtivo(request.planoId()));
+        item.setPlano(planoDoUsuario(request.planoId(), user.getTipo()));
         item.setInicio(LocalDateTime.now());
         return resposta(repository.save(item));
     }
@@ -100,7 +126,7 @@ public class AssinaturaService {
         if (pagamentoRepository.existsByAssinatura_IdAndStatus(id, "pendente")) {
             throw new RegraNegocioException("Cancele a cobrança pendente antes de alterar o plano", HttpStatus.CONFLICT);
         }
-        var plano = planoAtivo(request.planoId());
+        var plano = planoDoUsuario(request.planoId(), item.getUser().getTipo());
         if (!plano.getId().equals(item.getPlano().getId())) {
             item.setPlano(plano);
             item.setStatus("pendente");
@@ -119,10 +145,13 @@ public class AssinaturaService {
         return item;
     }
 
-    private PlanoAssinatura planoAtivo(Integer id) {
+    private PlanoAssinatura planoDoUsuario(Integer id, Integer tipoConta) {
         var plano = planoService.buscar(id);
         if (!plano.getAtivo()) {
             throw new RegraNegocioException("Plano de assinatura inativo", HttpStatus.CONFLICT);
+        }
+        if (PlanoComercial.tipoConta(plano.getCodigoComercial()) != tipoConta) {
+            throw new RegraNegocioException("Plano indisponível para este tipo de conta", HttpStatus.FORBIDDEN);
         }
         return plano;
     }
@@ -132,7 +161,7 @@ public class AssinaturaService {
             item.getId(),
             item.getUser().getId(),
             item.getPlano().getId(),
-            item.getStatus(),
+            item.mensalidadeVencida(LocalDateTime.now()) ? "atrasada" : item.getStatus(),
             item.getInicio(),
             item.getProximaCobranca(),
             item.getCanceladaEm()

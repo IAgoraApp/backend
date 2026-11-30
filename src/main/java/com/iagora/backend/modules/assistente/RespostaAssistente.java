@@ -59,12 +59,17 @@ final class RespostaAssistente {
         }
 
         String mensagem = saida.path("texto").asText("").strip();
-        JsonNode tarefa = saida.path("tarefa");
-        JsonNode lancamento = saida.path("lancamento");
-        JsonNode receita = saida.get("receita");
         String acao = saida.path("acao").asText("");
-        if (tarefa.isObject() || lancamento.isObject() || List.of("tarefa", "lancamento").contains(acao)) {
-            boolean financeira = lancamento.isObject() || !tarefa.isObject() && acao.equals("lancamento");
+        JsonNode tarefa = acao.equals("tarefa") ? saida.path("tarefa") : null;
+        JsonNode lancamento = acao.equals("lancamento") ? saida.path("lancamento") : null;
+        JsonNode receita = acao.equals("receita") ? saida.get("receita") : null;
+        if (receita != null && receita.isObject() && !ReceitaOrientacao.pediuSalvar(pedido)) {
+            var orientacao = ReceitaOrientacao.montar(receita);
+            if (orientacao != null) return orientacao;
+            receita = null;
+        }
+        if (tarefa != null || lancamento != null) {
+            boolean financeira = lancamento != null;
             JsonNode candidata = financeira ? lancamento : tarefa;
             var categorias = financeira ? dados.path("financas").path("categorias") : rotina.path("categorias");
             var resultado = resolverCategoria(categorias, candidata, saida, pedido);

@@ -53,6 +53,8 @@ import org.springframework.web.bind.annotation.*;
 public class AssistenteController {
 
   private final GeminiService gemini;
+  private final AcessoAssistente acesso;
+  private final FranquiaGora franquia;
   private static final ZoneId FUSO = ZoneId.of("America/Sao_Paulo");
   private final CategoriaFinancasService categoriasFinancas;
   private final PerfilRepository perfis;
@@ -71,7 +73,7 @@ public class AssistenteController {
   private final TransacaoFinanceiraController financas;
   private final MetaMudancaController metas;
 
-  public AssistenteController(GeminiService gemini, ReceitaController receitas,
+  public AssistenteController(GeminiService gemini, AcessoAssistente acesso, FranquiaGora franquia, ReceitaController receitas,
       TarefaController tarefas, CategoriaTarefaService categorias,
       ExecucaoTarefaController execucoes, TransacaoFinanceiraController financas, MetaMudancaController metas,
       CasaController casas, EstoqueItemController estoque, ProdutoController produtos,
@@ -79,6 +81,8 @@ public class AssistenteController {
       ComprasController compras, LimpezaController limpezas, JornadaController jornadas,
       PerfilRepository perfis, RecorrenciaTarefaService recorrencias) {
     this.gemini = gemini;
+    this.acesso = acesso;
+    this.franquia = franquia;
     this.perfis = perfis;
     this.recorrencias = recorrencias;
     this.categoriasFinancas = categoriasFinancas;
@@ -105,17 +109,37 @@ public class AssistenteController {
       @NotNull @Size(min = 1, max = 9) List<@NotNull @Valid Mensagem> mensagens,
       Boolean preparacao) {}
 
+  public record SituacaoAcesso(boolean permitido) {}
+
+  @GetMapping("/acesso")
+  public ResponseEntity<SituacaoAcesso> acesso(JwtAuthenticationToken autenticacao) {
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+      .body(new SituacaoAcesso(acesso.permitido(autenticacao)));
+  }
+
   @PostMapping("/conversas")
   public ResponseEntity<GeminiService.Resposta> conversar(@Valid @RequestBody Pedido pedido,
       JwtAuthenticationToken autenticacao) {
-    int id = usuario(autenticacao);
+    int id = acesso.exigir(autenticacao);
     if (!pedido.mensagens().getLast().papel().equals("usuario")) {
       throw new RegraNegocioException("Envie uma mensagem para o assistente.", HttpStatus.BAD_REQUEST);
     }
     gemini.verificarConfiguracao();
     boolean preparacao = perfis.findByUser_Id(id).map(perfil -> perfil.getTipo() == 2).orElse(false);
-    return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-      .body(gemini.responder(new Pedido(pedido.mensagens(), preparacao), consultar(autenticacao)));
+    var pedidoComPerfil = new Pedido(pedido.mensagens(), preparacao);
+    var dados = ReceitaOrientacao.inicio(pedidoComPerfil) >= 0 ? Map.of() : consultar(id, autenticacao);
+    var reserva = franquia.reservar(id);
+    try {
+      return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+        .body(gemini.responder(pedidoComPerfil, dados));
+    } catch (RuntimeException falha) {
+      try {
+        franquia.liberar(reserva);
+      } catch (RuntimeException falhaAoLiberar) {
+        falha.addSuppressed(falhaAoLiberar);
+      }
+      throw falha;
+    }
   }
 
   public record NovaTarefa(@NotBlank @Size(max = 150) String nome,
@@ -127,7 +151,7 @@ public class AssistenteController {
   @ResponseStatus(HttpStatus.CREATED)
   @Transactional
   public TarefaResponse criarTarefa(@Valid @RequestBody NovaTarefa pedido, JwtAuthenticationToken autenticacao) {
-    int usuario = usuario(autenticacao);
+    int usuario = acesso.exigir(autenticacao);
     var categoria = categorias.buscarDoUsuario(pedido.categoriaId(), usuario);
     entityManager.refresh(categoria, LockModeType.PESSIMISTIC_WRITE);
     conferirCategoria(pedido.categoria(), categoria.getNome());
@@ -158,7 +182,7 @@ public class AssistenteController {
   @Transactional
   public TransacaoFinanceiraResponse criarLancamento(@Valid @RequestBody NovoLancamento pedido,
       JwtAuthenticationToken autenticacao) {
-    int usuario = usuario(autenticacao);
+    int usuario = acesso.exigir(autenticacao);
     var categoria = categoriasFinancas.buscarDoUsuario(pedido.categoriaId(), usuario);
     entityManager.refresh(categoria, LockModeType.PESSIMISTIC_WRITE);
     conferirCategoria(pedido.categoria(), categoria.getNome());
@@ -179,15 +203,7 @@ public class AssistenteController {
     }
   }
 
-  private Integer usuario(JwtAuthenticationToken autenticacao) {
-    if (autenticacao == null) {
-      throw new RegraNegocioException("Faça login para usar o assistente.", HttpStatus.UNAUTHORIZED);
-    }
-    return Integer.valueOf(autenticacao.getName());
-  }
-
-  private Object consultar(JwtAuthenticationToken autenticacao) {
-    var usuario = usuario(autenticacao);
+  private Object consultar(int usuario, JwtAuthenticationToken autenticacao) {
     var moradias = casas.buscarPorUserId(usuario).stream().limit(5).toList();
     return Map.of(
       "receitas", receitas.buscarPorUserId(usuario).stream().limit(30)

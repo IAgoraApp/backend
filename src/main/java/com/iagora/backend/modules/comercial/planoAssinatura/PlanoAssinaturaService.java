@@ -26,6 +26,21 @@ public class PlanoAssinaturaService {
         return repository.findByAtivoTrueOrderByIdAsc().stream().map(this::resposta).toList();
     }
 
+    public List<PlanoAssinaturaResponse> listar(int tipoConta) {
+        return listar().stream()
+            .filter(plano -> PlanoComercial.tipoConta(plano.codigoComercial()) == tipoConta)
+            .toList();
+    }
+
+    @Transactional
+    public void disponibilizar(PlanoComercial codigo, PlanoAssinaturaRequest request) {
+        if (repository.findByCodigoComercial(codigo.name()).isPresent()) return;
+        var item = new PlanoAssinatura();
+        item.setCodigoComercial(codigo.name());
+        aplicar(item, request);
+        repository.save(item);
+    }
+
     public PlanoAssinaturaResponse detalhar(Integer id) {
         return resposta(buscar(id));
     }
@@ -107,7 +122,10 @@ public class PlanoAssinaturaService {
             item.getBeneficios(),
             item.getPeriodicidade(),
             item.getFuncionalidades(),
-            item.getAtivo()
+            item.getAtivo(),
+            item.getCodigoComercial(),
+            item.getPreco().signum() > 0 && PlanoComercial.tipoConta(item.getCodigoComercial()) == 1
+                ? PlanoComercial.limiteGora(item.getCodigoComercial()) : null
         );
     }
 }

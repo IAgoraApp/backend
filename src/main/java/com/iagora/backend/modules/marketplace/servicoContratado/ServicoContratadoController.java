@@ -6,6 +6,7 @@ import com.iagora.backend.modules.marketplace.chatServico.ChatServicoResponse;
 import com.iagora.backend.modules.marketplace.chatServico.ChatServicoService;
 import jakarta.transaction.Transactional;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import java.math.BigDecimal;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
@@ -58,6 +59,14 @@ public class ServicoContratadoController {
     @GetMapping("/empresas/contratacoes")
     public List<ServicoContratadoResponse> recebidas(Authentication authentication) {
         return service.recebidas(usuario(authentication));
+    }
+
+    public record ConfirmacaoCompra(BigDecimal valor) {}
+
+    @PostMapping("/contratacoes/{id}/compra-teste")
+    public ServicoContratadoResponse comprarEmTeste(@PathVariable Integer id,
+            @RequestBody ConfirmacaoCompra pedido, Authentication authentication) {
+        return service.comprarEmTeste(id, pedido.valor(), usuario(authentication));
     }
 
     @PatchMapping("/contratacoes/{id}/cancelar")

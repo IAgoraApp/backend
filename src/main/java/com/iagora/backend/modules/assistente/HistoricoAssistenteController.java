@@ -26,11 +26,14 @@ public class HistoricoAssistenteController {
   private final ConversaAssistenteRepository conversas;
   private final EntityManager entidades;
   private final ObjectMapper json;
+  private final AcessoAssistente acesso;
 
-  HistoricoAssistenteController(ConversaAssistenteRepository conversas, EntityManager entidades, ObjectMapper json) {
+  HistoricoAssistenteController(ConversaAssistenteRepository conversas, EntityManager entidades,
+      ObjectMapper json, AcessoAssistente acesso) {
     this.conversas = conversas;
     this.entidades = entidades;
     this.json = json;
+    this.acesso = acesso;
   }
 
   public record Conversa(UUID id, String titulo, JsonNode mensagens) {}
@@ -38,7 +41,7 @@ public class HistoricoAssistenteController {
 
   @GetMapping
   public ResponseEntity<List<Conversa>> listar(JwtAuthenticationToken autenticacao) {
-    var itens = conversas.findByUsuario_IdOrderByAtualizadaDesc(usuario(autenticacao)).stream()
+    var itens = conversas.findByUsuario_IdOrderByAtualizadaDesc(acesso.exigir(autenticacao)).stream()
       .map(item -> new Conversa(item.chave(), item.titulo(), json.readTree(item.mensagens()))).toList();
     return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(itens);
   }
@@ -47,6 +50,7 @@ public class HistoricoAssistenteController {
   @ResponseStatus(HttpStatus.NO_CONTENT)
   @Transactional
   public void salvar(@PathVariable UUID id, @Valid @RequestBody Pedido pedido, JwtAuthenticationToken autenticacao) {
+    var userId = acesso.exigir(autenticacao);
     var mensagens = pedido.mensagens();
     if (!mensagens.isArray() || mensagens.isEmpty()) {
       throw new RegraNegocioException("Informe as mensagens da conversa.", HttpStatus.BAD_REQUEST);
@@ -56,7 +60,6 @@ public class HistoricoAssistenteController {
       throw new RegraNegocioException("A conversa atingiu o limite do histórico.", HttpStatus.PAYLOAD_TOO_LARGE);
     }
 
-    var userId = usuario(autenticacao);
     var titular = entidades.find(User.class, userId, LockModeType.PESSIMISTIC_WRITE);
     if (titular == null) {
       throw new RegraNegocioException("Usuário não encontrado.", HttpStatus.NOT_FOUND);
@@ -71,15 +74,9 @@ public class HistoricoAssistenteController {
   @ResponseStatus(HttpStatus.NO_CONTENT)
   @Transactional
   public void excluir(@PathVariable UUID id, JwtAuthenticationToken autenticacao) {
-    var userId = usuario(autenticacao);
+    var userId = acesso.exigir(autenticacao);
     entidades.find(User.class, userId, LockModeType.PESSIMISTIC_WRITE);
     conversas.findByUsuario_IdAndChave(userId, id).ifPresent(conversas::delete);
   }
 
-  private static Integer usuario(JwtAuthenticationToken autenticacao) {
-    if (autenticacao == null) {
-      throw new RegraNegocioException("Faça login para acessar seu histórico.", HttpStatus.UNAUTHORIZED);
-    }
-    return Integer.valueOf(autenticacao.getName());
-  }
 }

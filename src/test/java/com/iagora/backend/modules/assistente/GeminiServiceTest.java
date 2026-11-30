@@ -75,6 +75,41 @@ class GeminiServiceTest {
     }
 
     @Test
+    void ensinaReceitaNaPrimeiraRespostaENaoMisturaFinancasNaContinuacao() throws Exception {
+        var resposta = resposta(200, """
+            {"receita":{"nome":"Bolo de chocolate","passos":["Misture.","Asse a 180 °C."],
+              "ingredientes":[{"nomeItem":"farinha (xícaras)","quantidade":2},
+              {"nomeItem":"óleo (xícaras)","quantidade":0.5}]},
+              "acao":"lancamento","paginas":["financas-b"]}
+            """);
+        responderCom(resposta, resposta);
+        String pergunta = "Quero ajuda para fazer um bolo de chocolate, não sei como fazer e oq eu preciso ter.";
+        var primeiro = gemini.responder(pedido(pergunta, true), Map.of());
+        var continuacao = gemini.responder(new Pedido(List.of(new Mensagem("usuario", pergunta),
+            new Mensagem("assistente", "Você tem alguma restrição alimentar?"),
+            new Mensagem("usuario", "Não tenho")), true), Map.of());
+        for (var resultado : List.of(primeiro, continuacao)) {
+            assertThat(resultado.texto()).contains("Ingredientes", "2 xícaras de farinha",
+                "0,5 xícara de óleo", "Modo de preparo\n1. Misture.\n2. Asse a 180 °C.");
+            assertThat(resultado.links()).isEmpty();
+            assertThat(resultado.receita()).isNull();
+            assertThat(resultado.lancamento()).isNull();
+        }
+    }
+
+    @Test
+    void ofereceRascunhoQuandoOPedidoEDeSalvarUmaReceita() throws Exception {
+        responderCom(resposta(200, """
+            {"texto":"Preparei a receita.","acao":"receita",
+              "receita":{"nome":"Bolo de chocolate","preparo":"Misture e asse.",
+                "ingredientes":[{"nomeItem":"farinha (xícaras)","quantidade":2}]}}
+            """));
+        var resultado = gemini.responder(pedido("Salve uma receita de bolo de chocolate na Cozinha.", false), dados);
+        assertThat(resultado.receita().path("nome").asText()).isEqualTo("Bolo de chocolate");
+        assertThat(resultado.texto()).contains("rascunho");
+    }
+
+    @Test
     void encerraQuandoEsgotaAsTentativas() throws Exception {
         var falha = resposta(503, null);
         responderCom(falha, falha, falha);

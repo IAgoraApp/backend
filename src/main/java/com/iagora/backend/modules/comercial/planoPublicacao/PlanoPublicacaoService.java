@@ -26,6 +26,11 @@ public class PlanoPublicacaoService {
         return repository.findByAtivoTrueOrderByIdAsc().stream().map(this::resposta).toList();
     }
 
+    @Transactional
+    public void disponibilizar(PlanoPublicacaoRequest request) {
+        if (!repository.existsByNome(request.nome())) cadastrar(request);
+    }
+
     public PlanoPublicacaoResponse detalhar(Integer id) {
         return resposta(buscar(id));
     }
@@ -75,13 +80,16 @@ public class PlanoPublicacaoService {
             throw new RegraNegocioException("Campo preco obrigatório", HttpStatus.BAD_REQUEST);
         }
         if (request.duracaoDias() != null) {
-            if (request.duracaoDias() < 1 || request.duracaoDias() > 3650) {
+            if (request.duracaoDias() < 0 || request.duracaoDias() > 3650) {
                 throw new RegraNegocioException("Campo duracaoDias inválido", HttpStatus.BAD_REQUEST);
             }
             item.setDuracaoDias(request.duracaoDias());
         }
         if (item.getDuracaoDias() == null) {
             throw new RegraNegocioException("Campo duracaoDias obrigatório", HttpStatus.BAD_REQUEST);
+        }
+        if (item.getDuracaoDias() == 0 && item.getPreco().signum() != 0) {
+            throw new RegraNegocioException("Apenas publicação gratuita pode ter prazo indeterminado", HttpStatus.BAD_REQUEST);
         }
     }
 

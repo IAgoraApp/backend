@@ -26,8 +26,8 @@ public class PlanoAssinaturaController {
     }
 
     @GetMapping("/planos-assinatura")
-    public List<PlanoAssinaturaResponse> listar() {
-        return service.listar();
+    public List<PlanoAssinaturaResponse> listar(@RequestParam(defaultValue = "false") boolean empresa) {
+        return service.listar(empresa ? 2 : 1);
     }
 
     @GetMapping("/planos-assinatura/{id}")

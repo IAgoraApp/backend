@@ -11,5 +11,7 @@ public record PlanoAssinaturaResponse(
     JsonNode beneficios,
     String periodicidade,
     JsonNode funcionalidades,
-    Boolean ativo
+    Boolean ativo,
+    String codigoComercial,
+    Integer limiteMensalGora
 ) {}

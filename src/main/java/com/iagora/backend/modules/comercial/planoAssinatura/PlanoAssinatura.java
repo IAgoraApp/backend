@@ -37,6 +37,12 @@ public class PlanoAssinatura {
     @Column(name = "ativo", nullable = false)
     private Boolean ativo = true;
 
+    @Column(name = "codigo_comercial", unique = true, length = 32)
+    private String codigoComercial;
+
+    public String getCodigoComercial() { return codigoComercial; }
+    public void setCodigoComercial(String codigoComercial) { this.codigoComercial = codigoComercial; }
+
     public PlanoAssinatura() {}
 
     public Integer getId() {

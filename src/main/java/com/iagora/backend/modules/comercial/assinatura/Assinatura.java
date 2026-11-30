@@ -82,6 +82,10 @@ public class Assinatura {
         this.proximaCobranca = proximaCobranca;
     }
 
+    public boolean mensalidadeVencida(LocalDateTime agora) {
+        return "ativa".equals(status) && proximaCobranca != null && !proximaCobranca.isAfter(agora);
+    }
+
     public LocalDateTime getCanceladaEm() {
         return canceladaEm;
     }

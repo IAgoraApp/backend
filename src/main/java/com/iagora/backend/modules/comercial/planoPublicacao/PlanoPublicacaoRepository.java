@@ -5,4 +5,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface PlanoPublicacaoRepository extends JpaRepository<PlanoPublicacao, Integer> {
     List<PlanoPublicacao> findByAtivoTrueOrderByIdAsc();
+    boolean existsByNome(String nome);
 }

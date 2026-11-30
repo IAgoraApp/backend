@@ -42,7 +42,7 @@ public class PublicacaoServicoService {
     @Transactional
     public PublicacaoServicoResponse renovar(Integer id, Integer userId) {
         var anterior = buscarDoUsuario(id, userId, false);
-        if (!List.of("ativa", "expirada").contains(anterior.getStatus())) {
+        if (!List.of("ativa", "expirada").contains(anterior.getStatus()) || anterior.getDuracaoDias() == 0) {
             throw new RegraNegocioException("Somente uma publicação paga pode ser renovada", HttpStatus.CONFLICT);
         }
         return resposta(criar(anterior.getServico().getId(), anterior.getPlano().getId(), userId));
@@ -91,10 +91,11 @@ public class PublicacaoServicoService {
             || "arquivado".equals(servico.getStatusPublicacao())) {
             throw new RegraNegocioException("Publicação indisponível", HttpStatus.CONFLICT);
         }
-        LocalDateTime inicio = servico.getExpiraEm() != null && servico.getExpiraEm().isAfter(agora)
+        boolean semPrazo = item.getDuracaoDias() == 0;
+        LocalDateTime inicio = !semPrazo && servico.getExpiraEm() != null && servico.getExpiraEm().isAfter(agora)
             ? servico.getExpiraEm() : agora;
         item.setInicio(inicio);
-        item.setFim(inicio.plusDays(item.getDuracaoDias()));
+        item.setFim(semPrazo ? null : inicio.plusDays(item.getDuracaoDias()));
         item.setStatus("ativa");
         if (inicio.equals(agora)) {
             servico.setPublicadoEm(agora);
@@ -117,11 +118,17 @@ public class PublicacaoServicoService {
         if (!plano.getAtivo()) {
             throw new RegraNegocioException("Plano de publicação inativo", HttpStatus.CONFLICT);
         }
+        if ("publicado".equals(servico.getStatusPublicacao()) && servico.getExpiraEm() == null) {
+            throw new RegraNegocioException("O serviço já tem uma publicação sem prazo", HttpStatus.CONFLICT);
+        }
         var item = new PublicacaoServico();
         item.setServico(servico);
         item.setPlano(plano);
         item.setValor(plano.getPreco());
         item.setDuracaoDias(plano.getDuracaoDias());
+        if (plano.getPreco().signum() == 0) {
+            ativarPorPagamento(item, LocalDateTime.now());
+        }
         return repository.save(item);
     }
 
@@ -133,7 +140,8 @@ public class PublicacaoServicoService {
             item.getInicio(),
             item.getFim(),
             item.getValor(),
-            ("ativa".equals(item.getStatus()) && !item.getFim().isAfter(LocalDateTime.now())) ? "expirada" : item.getStatus()
+            ("ativa".equals(item.getStatus()) && item.getFim() != null && !item.getFim().isAfter(LocalDateTime.now()))
+                ? "expirada" : item.getStatus()
         );
     }
 }

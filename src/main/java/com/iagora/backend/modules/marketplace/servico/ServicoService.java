@@ -1,11 +1,13 @@
 package com.iagora.backend.modules.marketplace.servico;
 
 import com.iagora.backend.exception.RegraNegocioException;
+import com.iagora.backend.modules.comercial.assinatura.AssinaturaService;
 import com.iagora.backend.modules.marketplace.perfilEmpresa.PerfilEmpresaService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import jakarta.transaction.Transactional;
 import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -16,11 +18,14 @@ public class ServicoService {
     private final ServicoRepository repository;
     private final PerfilEmpresaService empresaService;
     private final EntityManager entityManager;
+    private final AssinaturaService assinaturas;
 
-    public ServicoService(ServicoRepository repository, PerfilEmpresaService empresaService, EntityManager entityManager) {
+    public ServicoService(ServicoRepository repository, PerfilEmpresaService empresaService, EntityManager entityManager,
+                          AssinaturaService assinaturas) {
         this.repository = repository;
         this.empresaService = empresaService;
         this.entityManager = entityManager;
+        this.assinaturas = assinaturas;
     }
 
     public Servico buscar(Integer id) {
@@ -54,7 +59,7 @@ public class ServicoService {
     public boolean visivel(Servico item, LocalDateTime momento) {
         return item.getAtivo() && item.getValidado() && item.getEmpresa().getValidado()
             && "publicado".equals(item.getStatusPublicacao())
-            && item.getExpiraEm() != null && item.getExpiraEm().isAfter(momento);
+            && (item.getExpiraEm() == null || item.getExpiraEm().isAfter(momento));
     }
 
     public Servico buscarVisivel(Integer id) {
@@ -68,8 +73,11 @@ public class ServicoService {
     @Transactional
     public List<ServicoResponse> listar() {
         LocalDateTime agora = LocalDateTime.now();
-        return repository.findByAtivoTrueAndValidadoTrueAndExpiraEmAfterOrderByIdAsc(agora).stream()
-            .filter(item -> visivel(item, agora)).map(this::resposta).toList();
+        var destaque = assinaturas.empresasHolofoteAtivas(agora);
+        return repository.findByAtivoTrueAndValidadoTrueAndStatusPublicacaoOrderByIdAsc("publicado").stream()
+            .filter(item -> visivel(item, agora))
+            .map(item -> resposta(item, destaque.contains(item.getEmpresa().getUser().getId())))
+            .sorted(Comparator.comparing(ServicoResponse::holofote).reversed()).toList();
     }
 
     @Transactional
@@ -234,6 +242,10 @@ public class ServicoService {
     }
 
     public ServicoResponse resposta(Servico item) {
+        return resposta(item, false);
+    }
+
+    private ServicoResponse resposta(Servico item, boolean holofote) {
         return new ServicoResponse(
             item.getId(),
             item.getEmpresa().getId(),
@@ -249,7 +261,8 @@ public class ServicoService {
             item.getNota(),
             item.getStatusPublicacao(),
             item.getPublicadoEm(),
-            item.getExpiraEm()
+            item.getExpiraEm(),
+            holofote
         );
     }
 }

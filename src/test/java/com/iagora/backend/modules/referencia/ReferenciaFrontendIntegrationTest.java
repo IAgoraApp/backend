@@ -630,6 +630,21 @@ class ReferenciaFrontendIntegrationTest {
         mvc.perform(auth(patch(propostas + "/" + proposta + "/confirmar"), cliente)).andExpect(status().isNoContent());
         mvc.perform(auth(get("/contratacoes/" + contratacao), cliente)).andExpect(jsonPath("$.status").value("aceito"))
             .andExpect(jsonPath("$.valor").value(88));
+        mvc.perform(auth(get(propostas), cliente)).andExpect(status().isOk());
+        mvc.perform(auth(patch("/contratacoes/" + contratacao + "/iniciar"), empresa))
+            .andExpect(status().isConflict());
+        String compra = "/contratacoes/" + contratacao + "/compra-teste";
+        mvc.perform(json(post(compra), empresa, "{\"valor\":88}")).andExpect(status().isForbidden());
+        mvc.perform(json(post(compra), cliente, "{\"valor\":87}")).andExpect(status().isConflict());
+        String pagoEm = JsonPath.read(mvc.perform(json(post(compra), cliente, "{\"valor\":88}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.pagoEm").isNotEmpty())
+            .andReturn().getResponse().getContentAsString(), "$.pagoEm");
+        mvc.perform(json(post(compra), cliente, "{\"valor\":88}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.pagoEm").value(pagoEm));
+        mvc.perform(auth(get("/contratacoes/" + contratacao), empresa))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.taxaComissao").value(15))
+            .andExpect(jsonPath("$.valorComissao").value(13.20))
+            .andExpect(jsonPath("$.valorRepasse").value(74.80));
         int chat = criar("/chats-servico", cliente, """
             {"contratadoId":%d}
             """.formatted(contratacao));
@@ -642,6 +657,12 @@ class ReferenciaFrontendIntegrationTest {
         mvc.perform(auth(patch("/chats-servico/" + chat + "/mensagens/lidas"), empresa)).andExpect(status().isNoContent());
         mvc.perform(auth(get("/chats-servico/" + chat + "/mensagens/nao-lidas"), empresa))
             .andExpect(jsonPath("$.quantidade").value(0));
+        mvc.perform(auth(patch("/contratacoes/" + contratacao + "/iniciar"), empresa))
+            .andExpect(status().isNoContent());
+        mvc.perform(auth(patch("/contratacoes/" + contratacao + "/concluir"), empresa))
+            .andExpect(status().isNoContent());
+        mvc.perform(auth(get("/contratacoes/" + contratacao), cliente))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("concluido"));
     }
 
     private MockHttpServletRequestBuilder webhook(String corpo) throws Exception {
