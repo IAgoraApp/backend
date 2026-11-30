@@ -120,7 +120,7 @@ class ReferenciaFrontendIntegrationTest {
     }
 
     @Test
-    void exigeConfirmacaoParaContasPessoaisEProfissionaisEReenviaLinkExpirado() throws Exception {
+    void abreSessaoSemConfirmacaoParaAmbosOsPerfisEReenviaLinkLegado() throws Exception {
         for (int tipo : new int[]{1, 2}) {
             org.mockito.Mockito.reset(email);
             String endereco = UUID.randomUUID() + "@integracao.example";
@@ -130,11 +130,14 @@ class ReferenciaFrontendIntegrationTest {
                 """.formatted(endereco, senha);
             String cadastro = mvc.perform(post("/user/register").contentType("application/json")
                     .content("{\"email\":\"" + endereco + "\",\"senha\":\"" + senha + "\",\"tipo\":" + tipo + "}"))
-                .andExpect(status().isCreated()).andExpect(jsonPath("$.confirmacaoSolicitada").value(true))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.confirmacaoSolicitada").value(false)).andExpect(jsonPath("$.sessao.token").isNotEmpty())
                 .andReturn().getResponse().getContentAsString();
             Integer id = JsonPath.read(cadastro, "$.id");
-            mvc.perform(post("/user/login").contentType("application/json").content(login)).andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.codigo").value("EMAIL_NAO_CONFIRMADO"));
+            mvc.perform(post("/user/login").contentType("application/json").content(login))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.token").isNotEmpty());
+            org.mockito.Mockito.verifyNoInteractions(email);
+            mvc.perform(post("/user/resend-verification").contentType("application/json")
+                .content("{\"email\":\"" + endereco + "\"}")).andExpect(status().isNoContent());
             String anterior = tokenEmail(1);
             jdbc.update("update users set confirmacao_email_expira_em = ? where id = ?",
                 java.sql.Timestamp.from(Instant.now().minusSeconds(60)), id);
@@ -225,10 +228,6 @@ class ReferenciaFrontendIntegrationTest {
         return captor.getValue().getText().split("#token=")[1].split("\\s")[0];
     }
 
-    private void confirmarLinkUltimoEmail() throws Exception {
-        mvc.perform(pedidoConfirmacao(tokenEmail(1))).andExpect(status().isNoContent());
-    }
-
     private User contaAutenticada(int id) {
         var usuario = users.findById(id).orElseThrow();
         if (!usuario.emailConfirmado()) {
@@ -259,7 +258,6 @@ class ReferenciaFrontendIntegrationTest {
             """.formatted(email, senha))).andExpect(status().isCreated())
             .andReturn().getResponse().getContentAsString();
         int conta = JsonPath.read(resposta, "$.id");
-        confirmarLinkUltimoEmail();
         String anterior = recuperacao.criarToken(conta, email);
         String atual = recuperacao.criarToken(conta, email);
         String novaSenha = UUID.randomUUID().toString();

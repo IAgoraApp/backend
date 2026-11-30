@@ -4,7 +4,11 @@ import com.iagora.backend.modules.identidade.autenticacao.User;
 import com.iagora.backend.modules.identidade.autenticacao.UserRepository;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import java.time.Instant;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
 import java.util.Base64;
+import javax.crypto.Mac;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Value;
@@ -50,12 +54,11 @@ public class JwtService {
   }
 
   public String gerarToken(User usuario) {
-    if (!usuario.emailConfirmado()) throw new IllegalArgumentException("Conta com e-mail pendente");
     Instant agora = Instant.now();
 
     JwtClaimsSet claims = JwtClaimsSet.builder()
       .subject(usuario.getId().toString())
-      .claim("email_verificacao", usuario.getEmailVerificacaoId())
+      .claim("sessao_conta", vinculoSessao(usuario))
       .issuedAt(agora)
       .expiresAt(agora.plusMillis(expiration))
       .build();
@@ -79,15 +82,40 @@ public class JwtService {
   }
 
   private OAuth2TokenValidatorResult validarConta(Jwt jwt) {
+    String sessao = jwt.getClaimAsString("sessao_conta");
     String verificacao = jwt.getClaimAsString("email_verificacao");
     String sujeito = jwt.getSubject();
-    if (verificacao != null && verificacao.length() == 36 && sujeito != null
-        && sujeito.matches("[1-9][0-9]{0,9}")) {
+    if (sujeito != null && sujeito.matches("[1-9][0-9]{0,9}")) {
       long id = Long.parseLong(sujeito);
-      if (id <= Integer.MAX_VALUE && usuarios.existsByIdAndEmailVerificacaoId((int) id, verificacao)) {
+      if (id <= Integer.MAX_VALUE && sessaoValida((int) id, sessao, verificacao)) {
         return OAuth2TokenValidatorResult.success();
       }
     }
     return OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token"));
+  }
+
+  private boolean sessaoValida(int id, String sessao, String verificacao) {
+    if (sessao == null) {
+      return verificacao != null && verificacao.length() == 36
+        && usuarios.existsByIdAndEmailVerificacaoId(id, verificacao);
+    }
+    return sessao.length() == 43 && usuarios.findById(id)
+      .map(usuario -> MessageDigest.isEqual(sessao.getBytes(StandardCharsets.US_ASCII),
+        vinculoSessao(usuario).getBytes(StandardCharsets.US_ASCII)))
+      .orElse(false);
+  }
+
+  private String vinculoSessao(User usuario) {
+    try {
+      Mac mac = Mac.getInstance("HmacSHA256");
+      mac.init(getChave());
+      String credenciais = "iagora:sessao:v1\n" + usuario.getId() + "\n"
+        + usuario.getEmail() + "\n" + usuario.getSenha() + "\n"
+        + usuario.getEmailVerificacaoId();
+      return Base64.getUrlEncoder().withoutPadding()
+        .encodeToString(mac.doFinal(credenciais.getBytes(StandardCharsets.UTF_8)));
+    } catch (GeneralSecurityException falha) {
+      throw new IllegalStateException("Não foi possível vincular a sessão à conta.", falha);
+    }
   }
 }

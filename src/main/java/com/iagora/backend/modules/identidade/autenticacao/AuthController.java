@@ -23,10 +23,7 @@ public class AuthController {
   @ResponseStatus(HttpStatus.CREATED)
   public CadastroResponse cadastrar(@RequestBody CadastroRequest request) {
     var conta = authService.cadastrar(request);
-    if (conta.token() != null) {
-      return new CadastroResponse(conta.id(), conta.email(), conta.tipo(), false, conta);
-    }
-    return new CadastroResponse(conta.id(), conta.email(), conta.tipo(), confirmacaoEmail.solicitar(conta.email()), null);
+    return new CadastroResponse(conta.id(), conta.email(), conta.tipo(), false, conta);
   }
 
   @PostMapping("/user/verify-email")
