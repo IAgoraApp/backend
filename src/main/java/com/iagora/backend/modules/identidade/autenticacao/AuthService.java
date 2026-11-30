@@ -16,6 +16,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.util.UriComponentsBuilder;
 import java.util.Optional;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -37,6 +39,7 @@ public class AuthService {
   private final ReceitaService receitaService;
   private final PerfilEmpresaRepository empresas;
   private final ApplicationEventPublisher eventos;
+  private final Environment ambiente;
 
   public AuthService(
     UserRepository userRepository,
@@ -47,7 +50,8 @@ public class AuthService {
     CasaService casaService,
     ReceitaService receitaService,
     PerfilEmpresaRepository empresas,
-    ApplicationEventPublisher eventos
+    ApplicationEventPublisher eventos,
+    Environment ambiente
   ) {
     this.userRepository = userRepository;
     this.jwtService = jwtService;
@@ -58,12 +62,24 @@ public class AuthService {
     this.receitaService = receitaService;
     this.empresas = empresas;
     this.eventos = eventos;
+    this.ambiente = ambiente;
   }
 
   @Transactional
-  public AuthResponse cadastrar(CadastroRequest request) {
+  public LoginResponse cadastrar(CadastroRequest request) {
     User usuario = cadastrarConta(request);
-    return new AuthResponse(usuario.getId(), usuario.getEmail(), usuario.getTipo());
+    if (cadastroPessoalDiretoNoEstande(usuario)) {
+      usuario.confirmarEmail();
+      return iniciarSessao(usuario, true);
+    }
+    return LoginResponse.aguardandoConfirmacao(usuario, true);
+  }
+
+  private boolean cadastroPessoalDiretoNoEstande(User usuario) {
+    return Integer.valueOf(1).equals(usuario.getTipo())
+      && ambiente.acceptsProfiles(Profiles.of("demo & !prod & !production"))
+      && Boolean.TRUE.equals(ambiente.getProperty("IAGORA_DEMO_ENABLED", Boolean.class))
+      && "127.0.0.1".equals(ambiente.getProperty("server.address"));
   }
 
   User cadastrarConta(CadastroRequest request) {

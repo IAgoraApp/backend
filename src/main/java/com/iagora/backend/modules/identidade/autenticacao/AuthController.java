@@ -23,7 +23,10 @@ public class AuthController {
   @ResponseStatus(HttpStatus.CREATED)
   public CadastroResponse cadastrar(@RequestBody CadastroRequest request) {
     var conta = authService.cadastrar(request);
-    return new CadastroResponse(conta.id(), conta.email(), conta.tipo(), confirmacaoEmail.solicitar(conta.email()));
+    if (conta.token() != null) {
+      return new CadastroResponse(conta.id(), conta.email(), conta.tipo(), false, conta);
+    }
+    return new CadastroResponse(conta.id(), conta.email(), conta.tipo(), confirmacaoEmail.solicitar(conta.email()), null);
   }
 
   @PostMapping("/user/verify-email")
@@ -43,7 +46,9 @@ public class AuthController {
     }
   }
 
-  public record CadastroResponse(Integer id, String email, Integer tipo, boolean confirmacaoSolicitada) {}
+  public record CadastroResponse(
+    Integer id, String email, Integer tipo, boolean confirmacaoSolicitada, LoginResponse sessao
+  ) {}
   public record ConfirmacaoRequest(String token) {}
 
   @PostMapping("/user/login")
