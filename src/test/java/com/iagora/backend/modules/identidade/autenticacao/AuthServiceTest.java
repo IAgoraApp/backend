@@ -10,7 +10,6 @@ import com.iagora.backend.security.JwtService;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -22,7 +21,6 @@ class AuthServiceTest {
   private PerfilService perfilService;
   private CasaService casaService;
   private AuthService authService;
-  private MockEnvironment ambiente;
   private JwtService jwtService;
 
   @BeforeEach
@@ -30,11 +28,9 @@ class AuthServiceTest {
     userRepository = mock(UserRepository.class);
     perfilService = mock(PerfilService.class);
     casaService = mock(CasaService.class);
-    ambiente = new MockEnvironment();
     jwtService = mock(JwtService.class);
     authService = new AuthService(userRepository, jwtService,
-      mock(TokenResetService.class), mock(EmailService.class), perfilService, casaService, mock(ReceitaService.class), mock(com.iagora.backend.modules.marketplace.perfilEmpresa.PerfilEmpresaRepository.class),
-      mock(org.springframework.context.ApplicationEventPublisher.class), ambiente);
+      mock(TokenResetService.class), mock(EmailService.class), perfilService, casaService, mock(ReceitaService.class), mock(com.iagora.backend.modules.marketplace.perfilEmpresa.PerfilEmpresaRepository.class));
   }
 
   @Test
@@ -58,10 +54,7 @@ class AuthServiceTest {
   }
 
   @Test
-  void cadastroPessoalNoEstandeAbreSessaoComEscolhaDeMoradiaPendente() {
-    ambiente.setActiveProfiles("demo");
-    ambiente.setProperty("IAGORA_DEMO_ENABLED", "true");
-    ambiente.setProperty("server.address", "127.0.0.1");
+  void cadastroPessoalAbreSessaoComEscolhaDeMoradiaPendente() {
     User usuario = new User("visitante@example.com", "hash", 1);
     ReflectionTestUtils.setField(usuario, "id", 9);
     when(userRepository.save(any(User.class))).thenReturn(usuario);
@@ -73,21 +66,7 @@ class AuthServiceTest {
 
     assertEquals("token-do-estande", resposta.token());
     assertTrue(resposta.cadastroPendente());
-    assertTrue(usuario.emailConfirmado());
-  }
-
-  @Test
-  void cadastroForaDoLoopbackContinuaAguardandoConfirmacao() {
-    ambiente.setActiveProfiles("demo");
-    ambiente.setProperty("IAGORA_DEMO_ENABLED", "true");
-    ambiente.setProperty("server.address", "0.0.0.0");
-    when(userRepository.save(any(User.class))).thenReturn(new User("visitante@example.com", "hash", 1));
-
-    var resposta = authService.cadastrar(new CadastroRequest("visitante@example.com", "senha-teste", 1));
-
-    assertNull(resposta.token());
-    assertTrue(resposta.cadastroPendente());
-    verifyNoInteractions(jwtService);
+    assertFalse(usuario.emailConfirmado());
   }
 
   @Test

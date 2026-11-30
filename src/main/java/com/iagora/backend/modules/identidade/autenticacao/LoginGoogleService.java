@@ -69,30 +69,20 @@ public class LoginGoogleService {
     }
 
     email = AuthService.validarEmail(email);
-    boolean googleHospedaEmail = email.endsWith("@gmail.com")
-      || identidade.getClaimAsString("hd") != null;
     var vinculado = usuarios.findByGoogleSubject(sujeito);
     if (vinculado.isPresent()) {
-      return sessaoGoogle(vinculado.get(), email, googleHospedaEmail, false);
+      return auth.iniciarSessao(vinculado.get(), false);
     }
 
     var existente = usuarios.findByEmailIgnoreCase(email);
     if (existente.isPresent()) {
       User conta = vincularContaExistente(existente.get(), sujeito, senha);
-      return sessaoGoogle(conta, email, googleHospedaEmail, false);
+      return auth.iniciarSessao(conta, false);
     }
 
     User criado = auth.cadastrarConta(new CadastroRequest(email, UUID.randomUUID().toString(), tipo == null ? 1 : tipo));
     criado.setGoogleSubject(sujeito);
-    return sessaoGoogle(criado, email, googleHospedaEmail, true);
-  }
-
-  private LoginResponse sessaoGoogle(User conta, String email, boolean googleHospedaEmail, boolean novaConta) {
-    if (!conta.emailConfirmado() && googleHospedaEmail && email.equalsIgnoreCase(conta.getEmail())) {
-      conta.confirmarEmail();
-    }
-    return conta.emailConfirmado()
-      ? auth.iniciarSessao(conta, novaConta) : LoginResponse.aguardandoConfirmacao(conta, novaConta);
+    return auth.iniciarSessao(criado, true);
   }
 
   private User vincularContaExistente(User usuario, String sujeito, String senha) {

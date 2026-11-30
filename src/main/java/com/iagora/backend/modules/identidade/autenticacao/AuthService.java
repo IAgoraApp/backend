@@ -15,9 +15,6 @@ import java.util.Locale;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.util.UriComponentsBuilder;
 import java.util.Optional;
-import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.core.env.Environment;
-import org.springframework.core.env.Profiles;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -38,8 +35,6 @@ public class AuthService {
   private final CasaService casaService;
   private final ReceitaService receitaService;
   private final PerfilEmpresaRepository empresas;
-  private final ApplicationEventPublisher eventos;
-  private final Environment ambiente;
 
   public AuthService(
     UserRepository userRepository,
@@ -49,9 +44,7 @@ public class AuthService {
     PerfilService perfilService,
     CasaService casaService,
     ReceitaService receitaService,
-    PerfilEmpresaRepository empresas,
-    ApplicationEventPublisher eventos,
-    Environment ambiente
+    PerfilEmpresaRepository empresas
   ) {
     this.userRepository = userRepository;
     this.jwtService = jwtService;
@@ -61,25 +54,11 @@ public class AuthService {
     this.casaService = casaService;
     this.receitaService = receitaService;
     this.empresas = empresas;
-    this.eventos = eventos;
-    this.ambiente = ambiente;
   }
 
   @Transactional
   public LoginResponse cadastrar(CadastroRequest request) {
-    User usuario = cadastrarConta(request);
-    if (cadastroPessoalDiretoNoEstande(usuario)) {
-      usuario.confirmarEmail();
-      return iniciarSessao(usuario, true);
-    }
-    return LoginResponse.aguardandoConfirmacao(usuario, true);
-  }
-
-  private boolean cadastroPessoalDiretoNoEstande(User usuario) {
-    return Integer.valueOf(1).equals(usuario.getTipo())
-      && ambiente.acceptsProfiles(Profiles.of("demo & !prod & !production"))
-      && Boolean.TRUE.equals(ambiente.getProperty("IAGORA_DEMO_ENABLED", Boolean.class))
-      && "127.0.0.1".equals(ambiente.getProperty("server.address"));
+    return iniciarSessao(cadastrarConta(request), true);
   }
 
   User cadastrarConta(CadastroRequest request) {
@@ -140,11 +119,6 @@ public class AuthService {
   }
 
   LoginResponse iniciarSessao(User user, boolean novaConta) {
-    if (!user.emailConfirmado()) {
-      throw new RegraNegocioException(
-        "Confirme seu e-mail para acessar sua conta.", HttpStatus.FORBIDDEN, "EMAIL_NAO_CONFIRMADO"
-      );
-    }
     var perfil = user.getTipo() == 1 ? perfilService.buscarPorUserId(user.getId()) : null;
     boolean pendente = perfil != null
       ? perfil.onboardingPendente() : !empresas.existsByUser_Id(user.getId());
@@ -204,7 +178,6 @@ public class AuthService {
 
     user.setEmail(email);
     tokenResetService.revogarPorUsuario(id);
-    eventos.publishEvent(new ConfirmacaoEmailService.EmailAlterado(email));
   }
 
   @Transactional
