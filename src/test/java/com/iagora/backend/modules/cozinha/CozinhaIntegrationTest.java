@@ -65,12 +65,12 @@ class CozinhaIntegrationTest {
 
   @BeforeEach
   void configurar() {
-    user = userRepository.save(new User(UUID.randomUUID() + "@teste.com", "hash", 1));
-    outro = userRepository.save(new User(UUID.randomUUID() + "@teste.com", "hash", 1));
+    user = contaConfirmada(new User(UUID.randomUUID() + "@teste.com", "hash", 1));
+    outro = contaConfirmada(new User(UUID.randomUUID() + "@teste.com", "hash", 1));
     casa = casaRepository.save(new Casa(user, "Minha casa", "Casa"));
     outraCasa = casaRepository.save(new Casa(outro, "Outra casa", "Casa"));
-    token = jwtService.gerarToken(user.getId());
-    outroToken = jwtService.gerarToken(outro.getId());
+    token = jwtService.gerarToken(user);
+    outroToken = jwtService.gerarToken(outro);
   }
 
   @Test
@@ -505,5 +505,10 @@ class CozinhaIntegrationTest {
 
   private MockHttpServletRequestBuilder auth(MockHttpServletRequestBuilder request, String token) {
     return request.header("Authorization", "Bearer " + token);
+  }
+
+  private User contaConfirmada(User usuario) {
+    usuario.confirmarEmail();
+    return userRepository.save(usuario);
   }
 }

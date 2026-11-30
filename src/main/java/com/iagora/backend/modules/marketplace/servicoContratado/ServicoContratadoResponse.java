@@ -15,5 +15,10 @@ public record ServicoContratadoResponse(
     String status,
     LocalDateTime dataContratacao,
     LocalDateTime dataConclusao,
-    EnderecoResponse endereco
+    EnderecoResponse endereco,
+    boolean pagamentoPlataforma,
+    LocalDateTime pagoEm,
+    Integer taxaComissao,
+    BigDecimal valorComissao,
+    BigDecimal valorRepasse
 ) {}

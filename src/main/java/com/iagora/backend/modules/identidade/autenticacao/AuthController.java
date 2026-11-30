@@ -1,6 +1,7 @@
 package com.iagora.backend.modules.identidade.autenticacao;
 
 import io.swagger.v3.oas.annotations.tags.Tag;
+import com.iagora.backend.exception.RegraNegocioException;
 import com.iagora.backend.security.MethodSecurityConfig.SomenteProprietario;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -11,15 +12,44 @@ public class AuthController {
 
   private final AuthService authService;
 
-  public AuthController(AuthService authService) {
+  private final ConfirmacaoEmailService confirmacaoEmail;
+
+  public AuthController(AuthService authService, ConfirmacaoEmailService confirmacaoEmail) {
     this.authService = authService;
+    this.confirmacaoEmail = confirmacaoEmail;
   }
 
   @PostMapping("/user/register")
   @ResponseStatus(HttpStatus.CREATED)
-  public AuthResponse cadastrar(@RequestBody CadastroRequest request) {
-    return authService.cadastrar(request);
+  public CadastroResponse cadastrar(@RequestBody CadastroRequest request) {
+    var conta = authService.cadastrar(request);
+    if (conta.token() != null) {
+      return new CadastroResponse(conta.id(), conta.email(), conta.tipo(), false, conta);
+    }
+    return new CadastroResponse(conta.id(), conta.email(), conta.tipo(), confirmacaoEmail.solicitar(conta.email()), null);
   }
+
+  @PostMapping("/user/verify-email")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void confirmar(@RequestBody ConfirmacaoRequest request) {
+    confirmacaoEmail.confirmar(request.token());
+  }
+
+  @PostMapping("/user/resend-verification")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void reenviar(@RequestBody TokenResetRequest request) {
+    if (!confirmacaoEmail.solicitar(request.email())) {
+      throw new RegraNegocioException(
+        "O envio de e-mail está indisponível. Tente novamente em alguns instantes.",
+        HttpStatus.SERVICE_UNAVAILABLE
+      );
+    }
+  }
+
+  public record CadastroResponse(
+    Integer id, String email, Integer tipo, boolean confirmacaoSolicitada, LoginResponse sessao
+  ) {}
+  public record ConfirmacaoRequest(String token) {}
 
   @PostMapping("/user/login")
   @ResponseStatus(HttpStatus.OK)

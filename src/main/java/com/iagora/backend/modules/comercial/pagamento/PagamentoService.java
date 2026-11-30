@@ -174,8 +174,7 @@ public class PagamentoService {
 
     private boolean podeCobrar(Assinatura assinatura) {
         return List.of("pendente", "atrasada").contains(assinatura.getStatus())
-            || ("ativa".equals(assinatura.getStatus()) && assinatura.getProximaCobranca() != null
-                && !assinatura.getProximaCobranca().isAfter(LocalDateTime.now()));
+            || assinatura.mensalidadeVencida(LocalDateTime.now());
     }
 
     private Pagamento buscarDoUsuario(Integer id, Integer userId) {

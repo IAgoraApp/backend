@@ -138,6 +138,7 @@ public class ContasDemo {
             throw new IllegalArgumentException("Use senhas demo com pelo menos 12 caracteres e até 72 bytes");
         }
         int id = autenticacao.cadastrar(new CadastroRequest(email, senha, tipo)).id();
+        usuarios.findById(id).orElseThrow().confirmarEmail();
         popular.accept(id);
     }
 
@@ -178,8 +179,8 @@ public class ContasDemo {
     }
 
     private void popularEmpresa(int usuario) {
-        empresas.cadastrar(new PerfilEmpresaRequest(null, "Casa em Ordem (demo)", "00000000000000",
-            "Empresa fictícia de organização doméstica e limpeza.", "limpeza", null, null, "(00) 00000-0000",
+        empresas.cadastrar(new PerfilEmpresaRequest(null, "Casa em Ordem (demo)", "12ABC34501DE35",
+            "Empresa fictícia de organização doméstica e limpeza.", "limpeza", null, null, "(11) 2345-6789",
             null, null, EMAIL_C, null), usuario);
         empresas.enviarValidacao(usuario);
         servicos.cadastrar(new ServicoRequest(null, "Limpeza de apartamento compacto",

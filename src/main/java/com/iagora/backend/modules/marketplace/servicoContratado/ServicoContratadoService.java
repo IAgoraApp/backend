@@ -1,6 +1,7 @@
 package com.iagora.backend.modules.marketplace.servicoContratado;
 
 import com.iagora.backend.exception.RegraNegocioException;
+import com.iagora.backend.modules.comercial.assinatura.AssinaturaService;
 import com.iagora.backend.modules.endereco.EnderecoService;
 import com.iagora.backend.modules.identidade.perfil.PerfilRepository;
 import com.iagora.backend.modules.marketplace.propostaAtendimento.PropostaAtendimentoRepository;
@@ -9,8 +10,11 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -22,15 +26,22 @@ public class ServicoContratadoService {
     private final EntityManager entityManager;
     private final EnderecoService enderecos;
     private final PropostaAtendimentoRepository propostaRepository;
+    private final AssinaturaService assinaturas;
+    private final boolean pagamentosTeste;
 
     public ServicoContratadoService(ServicoContratadoRepository repository, PerfilRepository perfilRepository,
-                                    ServicoService servicoService, EntityManager entityManager, PropostaAtendimentoRepository propostaRepository, EnderecoService enderecos) {
+                                    ServicoService servicoService, EntityManager entityManager,
+                                    PropostaAtendimentoRepository propostaRepository, EnderecoService enderecos,
+                                    AssinaturaService assinaturas,
+                                    @Value("${iagora.pagamentos.teste:false}") boolean pagamentosTeste) {
         this.repository = repository;
         this.perfilRepository = perfilRepository;
         this.servicoService = servicoService;
         this.entityManager = entityManager;
         this.propostaRepository = propostaRepository;
         this.enderecos = enderecos;
+        this.assinaturas = assinaturas;
+        this.pagamentosTeste = pagamentosTeste;
     }
 
     public ServicoContratado buscar(Integer id) {
@@ -55,6 +66,7 @@ public class ServicoContratadoService {
         item.setServico(servico);
         item.setDataContratacao(LocalDateTime.now());
         item.setValor(servico.getPreco() != null ? servico.getPreco() : BigDecimal.ZERO);
+        item.exigirPagamentoPlataforma(pagamentosTeste);
         aplicar(item, request);
         return resposta(repository.save(item));
     }
@@ -107,6 +119,28 @@ public class ServicoContratadoService {
     }
 
     @Transactional
+    public ServicoContratadoResponse comprarEmTeste(Integer id, BigDecimal valorConfirmado, Integer userId) {
+        var item = buscarParticipante(id, userId, true);
+        exigirCliente(item, userId);
+        if (!pagamentosTeste || !item.exigePagamentoPlataforma()) {
+            throw new RegraNegocioException("Pagamento pelo I Agora indisponível para este pedido", HttpStatus.CONFLICT);
+        }
+        if (valorConfirmado == null || item.getValor().signum() <= 0
+                || valorConfirmado.compareTo(item.getValor()) != 0) {
+            throw new RegraNegocioException("Confira o valor da proposta antes de comprar", HttpStatus.CONFLICT);
+        }
+        if (item.getPagoEm() != null) return resposta(item);
+        exigirStatus(item, "aceito");
+        var agora = LocalDateTime.now().truncatedTo(ChronoUnit.MICROS);
+        var empresa = item.getServico().getEmpresa().getUser().getId();
+        int taxa = assinaturas.temHolofoteAtivo(empresa, agora) ? 12 : 15;
+        var comissao = item.getValor().multiply(BigDecimal.valueOf(taxa))
+            .movePointLeft(2).setScale(2, RoundingMode.HALF_UP);
+        item.registrarPagamento(agora, taxa, comissao);
+        return resposta(item);
+    }
+
+    @Transactional
     public void concluir(Integer id, Integer userId) {
         var item = mudarStatus(id, userId, "em_andamento", "concluido");
         item.setDataConclusao(LocalDateTime.now());
@@ -145,6 +179,14 @@ public class ServicoContratadoService {
             throw new RegraNegocioException("Operação exclusiva da empresa", HttpStatus.FORBIDDEN);
         }
         exigirStatus(item, anterior);
+        if (item.exigePagamentoPlataforma()) {
+            if ("aceito".equals(proximo)) {
+                throw new RegraNegocioException("Envie uma proposta para o cliente confirmar", HttpStatus.CONFLICT);
+            }
+            if ("em_andamento".equals(proximo) && item.getPagoEm() == null) {
+                throw new RegraNegocioException("Aguarde a confirmação do pagamento", HttpStatus.CONFLICT);
+            }
+        }
         if ("pendente".equals(anterior)) {
             encerrarProposta(id);
         }
@@ -194,7 +236,12 @@ public class ServicoContratadoService {
             item.getStatus(),
             item.getDataContratacao(),
             item.getDataConclusao(),
-            enderecos.buscarSeExistir(item.getEnderecoId())
+            enderecos.buscarSeExistir(item.getEnderecoId()),
+            item.exigePagamentoPlataforma(),
+            item.getPagoEm(),
+            item.getTaxaComissao(),
+            item.getValorComissao(),
+            item.getValorRepasse()
         );
     }
 }

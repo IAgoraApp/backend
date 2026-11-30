@@ -9,5 +9,9 @@ public record PlanoAssinaturaResponse(
     String descricao,
     BigDecimal preco,
     JsonNode beneficios,
-    Boolean ativo
+    String periodicidade,
+    JsonNode funcionalidades,
+    Boolean ativo,
+    String codigoComercial,
+    Integer limiteMensalGora
 ) {}

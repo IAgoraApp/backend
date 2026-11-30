@@ -6,5 +6,6 @@ public record PerfilResponse(
     Integer enderecoId,
     String nome,
     String foto,
-    Integer tipo
+    Integer tipo,
+    boolean onboardingPendente
 ) {}

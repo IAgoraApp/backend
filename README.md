@@ -31,7 +31,8 @@ Execute `./mvnw test` com Java 25. Os testes de integração usam H2 em modo MyS
 | `GEMINI_MODEL` | Modelo do assistente. O padrão é `gemini-3.1-flash-lite`. |
 | `SECURITY_JWT_ENABLED=true` | Habilita a autenticação Bearer. É o padrão da aplicação. |
 | `IAGORA_CORS_ORIGENS` | Origens CORS separadas por vírgula. |
-| `IAGORA_FRONTEND_URL` | Origem do frontend usada nos links de recuperação de senha. |
+| `IAGORA_FRONTEND_URL` | Origem do frontend nos links de confirmação de e-mail e recuperação de senha. |
+| `MAIL_USERNAME`, `MAIL_PASSWORD` | Remetente SMTP e credencial de envio, configurados no backend. |
 | `SPRING_PROFILES_ACTIVE=demo` e `IAGORA_DEMO_ENABLED=true` | Habilitam a carga explícita do catálogo no banco de demonstração. |
 | `IAGORA_ADMINISTRACAO_USUARIOS` | IDs de contas administrativas existentes, separados por vírgula. Sem valor, as operações administrativas ficam restritas. |
 | `IAGORA_PAGAMENTOS_TESTE=true` | Habilita a criação e a confirmação de cobranças simuladas. O padrão é desabilitado. |
@@ -51,3 +52,16 @@ A rota de recuperação de senha é `POST /user/forgot-password`.
 
 A configuração local, o inventário Swagger e o provisionamento de contas demo
 estão no [relatório de integração](../INTEGRACAO_FULLSTACK.md).
+
+## Confirmação de e-mail e avatares
+
+O cadastro com senha envia um link de confirmação válido por 24 horas. O
+reenvio pode gerar um link novo após um minuto e invalida o link anterior.
+Em uma atualização da aplicação, as contas existentes precisam confirmar o
+endereço ao entrar. Configure o SMTP e a origem do frontend antes da
+publicação para viabilizar esse acesso.
+
+Adicione imagens aprovadas em
+`src/main/resources/static/images/avatares/` como PNG, WebP ou JPEG, com
+nomes em minúsculas separados por hífen. Após recompilar, a lista fica
+disponível em `GET /avatares`. A escolha é salva no perfil.

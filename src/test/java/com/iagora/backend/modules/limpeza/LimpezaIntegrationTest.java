@@ -62,14 +62,14 @@ class LimpezaIntegrationTest {
 
   @BeforeEach
   void configurar() {
-    user = userRepository.save(new User(UUID.randomUUID() + "@teste.com", "hash", 1));
-    User outro = userRepository.save(new User(UUID.randomUUID() + "@teste.com", "hash", 1));
+    user = contaConfirmada(new User(UUID.randomUUID() + "@teste.com", "hash", 1));
+    User outro = contaConfirmada(new User(UUID.randomUUID() + "@teste.com", "hash", 1));
     casa = casaRepository.save(new Casa(user, "Minha casa", "Casa"));
     outraCasa = casaRepository.save(new Casa(outro, "Outra casa", "Casa"));
     perfil = perfilRepository.save(new Perfil(user, "Meu perfil", 2));
     outroPerfil = perfilRepository.save(new Perfil(outro, "Outro perfil", 2));
-    token = jwtService.gerarToken(user.getId());
-    outroToken = jwtService.gerarToken(outro.getId());
+    token = jwtService.gerarToken(user);
+    outroToken = jwtService.gerarToken(outro);
   }
 
   @Test
@@ -282,5 +282,10 @@ class LimpezaIntegrationTest {
 
   private MockHttpServletRequestBuilder auth(MockHttpServletRequestBuilder request, String token) {
     return request.header("Authorization", "Bearer " + token);
+  }
+
+  private User contaConfirmada(User usuario) {
+    usuario.confirmarEmail();
+    return userRepository.save(usuario);
   }
 }

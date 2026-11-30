@@ -15,9 +15,9 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, String>> tratarRegraNegocio(
         RegraNegocioException erro
     ) {
-        Map<String, String> resposta = Map.of(
-            "erro", erro.getMessage()
-        );
+        Map<String, String> resposta = erro.getCodigo() == null
+            ? Map.of("erro", erro.getMessage())
+            : Map.of("erro", erro.getMessage(), "codigo", erro.getCodigo());
 
         return ResponseEntity
             .status(erro.getStatus())

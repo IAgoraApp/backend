@@ -26,6 +26,21 @@ public class PlanoAssinaturaService {
         return repository.findByAtivoTrueOrderByIdAsc().stream().map(this::resposta).toList();
     }
 
+    public List<PlanoAssinaturaResponse> listar(int tipoConta) {
+        return listar().stream()
+            .filter(plano -> PlanoComercial.tipoConta(plano.codigoComercial()) == tipoConta)
+            .toList();
+    }
+
+    @Transactional
+    public void disponibilizar(PlanoComercial codigo, PlanoAssinaturaRequest request) {
+        if (repository.findByCodigoComercial(codigo.name()).isPresent()) return;
+        var item = new PlanoAssinatura();
+        item.setCodigoComercial(codigo.name());
+        aplicar(item, request);
+        repository.save(item);
+    }
+
     public PlanoAssinaturaResponse detalhar(Integer id) {
         return resposta(buscar(id));
     }
@@ -77,6 +92,25 @@ public class PlanoAssinaturaService {
         if (request.beneficios() != null) {
             item.setBeneficios(request.beneficios());
         }
+        if (request.periodicidade() != null) {
+            String periodicidade = request.periodicidade().strip();
+            if (periodicidade.length() > 40) {
+                throw new RegraNegocioException("Periodicidade inválida", HttpStatus.BAD_REQUEST);
+            }
+            item.setPeriodicidade(periodicidade.isEmpty() ? null : periodicidade);
+        }
+        if (request.funcionalidades() != null) {
+            var funcionalidades = request.funcionalidades();
+            if (!funcionalidades.isArray()) {
+                throw new RegraNegocioException("Informe uma lista de funcionalidades", HttpStatus.BAD_REQUEST);
+            }
+            for (var descricao : funcionalidades) {
+                if (!descricao.isString() || descricao.asText().isBlank() || descricao.asText().length() > 150) {
+                    throw new RegraNegocioException("Funcionalidade inválida", HttpStatus.BAD_REQUEST);
+                }
+            }
+            item.setFuncionalidades(funcionalidades);
+        }
     }
 
     public PlanoAssinaturaResponse resposta(PlanoAssinatura item) {
@@ -86,7 +120,12 @@ public class PlanoAssinaturaService {
             item.getDescricao(),
             item.getPreco(),
             item.getBeneficios(),
-            item.getAtivo()
+            item.getPeriodicidade(),
+            item.getFuncionalidades(),
+            item.getAtivo(),
+            item.getCodigoComercial(),
+            item.getPreco().signum() > 0 && PlanoComercial.tipoConta(item.getCodigoComercial()) == 1
+                ? PlanoComercial.limiteGora(item.getCodigoComercial()) : null
         );
     }
 }

@@ -47,6 +47,33 @@ public class ServicoContratado {
     @Column(name = "data_conclusao")
     private LocalDateTime dataConclusao;
 
+    @Column(name = "pagamento_plataforma")
+    private Boolean pagamentoPlataforma;
+
+    @Column(name = "pago_em")
+    private LocalDateTime pagoEm;
+
+    @Column(name = "taxa_comissao")
+    private Integer taxaComissao;
+
+    @Column(name = "valor_comissao", precision = 10, scale = 2)
+    private BigDecimal valorComissao;
+
+    public boolean exigePagamentoPlataforma() { return Boolean.TRUE.equals(pagamentoPlataforma); }
+    public void exigirPagamentoPlataforma(boolean exigir) { this.pagamentoPlataforma = exigir; }
+    public LocalDateTime getPagoEm() { return pagoEm; }
+    public Integer getTaxaComissao() { return taxaComissao; }
+    public BigDecimal getValorComissao() { return valorComissao; }
+    public BigDecimal getValorRepasse() {
+        return valorComissao == null ? null : valor.subtract(valorComissao);
+    }
+
+    public void registrarPagamento(LocalDateTime agora, int taxa, BigDecimal comissao) {
+        this.pagoEm = agora;
+        this.taxaComissao = taxa;
+        this.valorComissao = comissao;
+    }
+
     public ServicoContratado() {}
 
     public Integer getId() {

@@ -2,6 +2,7 @@ package com.iagora.backend.demo;
 
 import com.iagora.backend.modules.comercial.planoAssinatura.PlanoAssinaturaRequest;
 import com.iagora.backend.modules.comercial.planoAssinatura.PlanoAssinaturaService;
+import com.iagora.backend.modules.comercial.planoAssinatura.PlanoComercial;
 import com.iagora.backend.modules.comercial.planoPublicacao.PlanoPublicacaoRequest;
 import com.iagora.backend.modules.comercial.planoPublicacao.PlanoPublicacaoService;
 import com.iagora.backend.modules.preparacao.aprendizado.alternativa.AlternativaRequest;
@@ -70,14 +71,22 @@ public class CatalogoDemo {
             "Qual ponto deve ficar acessível?", "O quadro de disjuntores",
             "O armário de decoração", "A caixa de sapatos");
 
-        if (publicacoes.listar().stream().noneMatch(plano -> plano.nome().equals("Vitrine demo 30 dias"))) {
-            publicacoes.cadastrar(new PlanoPublicacaoRequest("Vitrine demo 30 dias",
-                "Plano fictício para demonstração de anúncios.", new BigDecimal("29.90"), 30));
-        }
-        if (assinaturas.listar().stream().noneMatch(plano -> plano.nome().equals("Organização demo"))) {
-            assinaturas.cadastrar(new PlanoAssinaturaRequest("Organização demo",
-                "Plano fictício de exemplo para organizar a casa.", new BigDecimal("14.90"), null));
-        }
+        publicacoes.disponibilizar(new PlanoPublicacaoRequest("Vitrine",
+            "Cadastro gratuito e 15% de comissão sobre serviços pagos pelo I Agora.",
+            BigDecimal.ZERO, 0));
+        publicacoes.listar().stream().filter(plano -> plano.nome().equals("Vitrine demo 30 dias"))
+            .forEach(plano -> publicacoes.desativar(plano.id()));
+        assinaturas.disponibilizar(PlanoComercial.CASA_EM_ORDEM, new PlanoAssinaturaRequest(
+            "Casa em Ordem", "Organize a casa e planeje a mudança com ajuda do GORA.",
+            new BigDecimal("32.90"), null, "mês", null));
+        assinaturas.disponibilizar(PlanoComercial.INDEPENDENCIA, new PlanoAssinaturaRequest(
+            "Independência", "Ferramentas do Casa em Ordem com mais espaço para usar o GORA.",
+            new BigDecimal("47.90"), null, "mês", null));
+        assinaturas.disponibilizar(PlanoComercial.HOLOFOTE, new PlanoAssinaturaRequest(
+            "Holofote", "Sua empresa em destaque e 12% de comissão sobre serviços pagos pelo I Agora.",
+            new BigDecimal("49.90"), null, "mês", null));
+        assinaturas.listar().stream().filter(plano -> plano.nome().equals("Organização demo"))
+            .forEach(plano -> assinaturas.desativar(plano.id()));
     }
 
     private void aula(String titulo, String categoria, String conteudo, String pergunta,

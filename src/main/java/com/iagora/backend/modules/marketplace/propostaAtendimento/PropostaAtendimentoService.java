@@ -33,8 +33,7 @@ public class PropostaAtendimentoService {
 
     @Transactional
     public List<PropostaAtendimentoResponse> listar(Integer id, Integer userId) {
-        var contratacao = contratacaoService.buscarParticipante(id, userId, false);
-        contratacaoService.exigirStatus(contratacao, "pendente");
+        contratacaoService.buscarParticipante(id, userId, false);
         return repository.findByContratado_IdOrderByIdDesc(id).stream().map(this::resposta).toList();
     }
 
@@ -43,7 +42,8 @@ public class PropostaAtendimentoService {
         var contratado = contratacaoService.buscarParticipante(id, userId, true);
         contratacaoService.exigirStatus(contratado, "pendente");
         validarData(request.dataAgendamento());
-        if (request.valor() == null || request.valor().signum() < 0 || request.valor().scale() > 2
+        if (request.valor() == null || request.valor().signum() < 0
+            || (contratado.exigePagamentoPlataforma() && request.valor().signum() == 0) || request.valor().scale() > 2
             || request.valor().precision() - request.valor().scale() > 8) {
             throw new RegraNegocioException("Informe um valor válido", HttpStatus.BAD_REQUEST);
         }

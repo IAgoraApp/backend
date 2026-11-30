@@ -19,5 +19,6 @@ public record ServicoResponse(
     BigDecimal nota,
     String statusPublicacao,
     LocalDateTime publicadoEm,
-    LocalDateTime expiraEm
+    LocalDateTime expiraEm,
+    boolean holofote
 ) {}
