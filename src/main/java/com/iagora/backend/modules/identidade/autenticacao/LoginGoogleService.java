@@ -63,24 +63,36 @@ public class LoginGoogleService {
       throw credencialInvalida();
     }
 
-    var vinculado = usuarios.findByGoogleSubject(sujeito);
-    if (vinculado.isPresent()) return auth.iniciarSessao(vinculado.get());
-
     String email = identidade.getClaimAsString("email");
     if (email == null || !Boolean.TRUE.equals(identidade.getClaimAsBoolean("email_verified"))) {
       throw credencialInvalida();
     }
 
-    var existente = usuarios.findByEmailIgnoreCase(email);
-    if (existente.isPresent()) {
-      return auth.iniciarSessao(vincularContaExistente(existente.get(), sujeito, senha));
+    email = AuthService.validarEmail(email);
+    boolean googleHospedaEmail = email.endsWith("@gmail.com")
+      || identidade.getClaimAsString("hd") != null;
+    var vinculado = usuarios.findByGoogleSubject(sujeito);
+    if (vinculado.isPresent()) {
+      return sessaoGoogle(vinculado.get(), email, googleHospedaEmail, false);
     }
 
-    var cadastro = auth.cadastrar(new CadastroRequest(email, UUID.randomUUID().toString(), tipo == null ? 1 : tipo));
-    User criado = usuarios.findById(cadastro.id()).orElseThrow();
+    var existente = usuarios.findByEmailIgnoreCase(email);
+    if (existente.isPresent()) {
+      User conta = vincularContaExistente(existente.get(), sujeito, senha);
+      return sessaoGoogle(conta, email, googleHospedaEmail, false);
+    }
+
+    User criado = auth.cadastrarConta(new CadastroRequest(email, UUID.randomUUID().toString(), tipo == null ? 1 : tipo));
     criado.setGoogleSubject(sujeito);
-    var sessao = auth.iniciarSessao(usuarios.save(criado));
-    return new LoginResponse(sessao.id(), sessao.email(), sessao.tipo(), sessao.token(), true);
+    return sessaoGoogle(criado, email, googleHospedaEmail, true);
+  }
+
+  private LoginResponse sessaoGoogle(User conta, String email, boolean googleHospedaEmail, boolean novaConta) {
+    if (!conta.emailConfirmado() && googleHospedaEmail && email.equalsIgnoreCase(conta.getEmail())) {
+      conta.confirmarEmail();
+    }
+    return conta.emailConfirmado()
+      ? auth.iniciarSessao(conta, novaConta) : LoginResponse.aguardandoConfirmacao(conta, novaConta);
   }
 
   private User vincularContaExistente(User usuario, String sujeito, String senha) {
@@ -89,7 +101,7 @@ public class LoginGoogleService {
     if (usuario.getGoogleSubject() != null) return usuario;
     if (senha == null || senha.isBlank()) {
       throw new RegraNegocioException(
-        "Confirme a senha da sua conta IAgora para vincular o Google.",
+        "Confirme a senha da sua conta I Agora para vincular o Google.",
         HttpStatus.CONFLICT
       );
     }

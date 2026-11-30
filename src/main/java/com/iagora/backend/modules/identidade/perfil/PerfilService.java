@@ -18,11 +18,14 @@ public class PerfilService {
   private final PerfilRepository perfilRepository;
   private final EnderecoService enderecos;
   private final EntityManager entityManager;
+  private final CatalogoAvatares avatares;
 
-  public PerfilService(PerfilRepository perfilRepository, EnderecoService enderecos, EntityManager entityManager) {
+  public PerfilService(PerfilRepository perfilRepository, EnderecoService enderecos,
+      EntityManager entityManager, CatalogoAvatares avatares) {
     this.perfilRepository = perfilRepository;
     this.enderecos = enderecos;
     this.entityManager = entityManager;
+    this.avatares = avatares;
   }
 
   public void criar(User user) {
@@ -32,7 +35,8 @@ public class PerfilService {
 
     String nome = "Usuário " + UUID.randomUUID().toString().substring(0, 8);
     Perfil perfil = new Perfil(user, nome, 2);
-    perfil.setFoto("/images/perfil-padrao.svg");
+    perfil.setFoto(CatalogoAvatares.PADRAO);
+    perfil.definirOnboardingConcluido(false);
     perfilRepository.save(perfil);
   }
 
@@ -51,8 +55,9 @@ public class PerfilService {
       perfil.getUser().getId(),
       perfil.getEnderecoId(),
       perfil.getNome(),
-      perfil.getFoto(),
-      perfil.getTipo()
+      avatares.exibir(perfil.getFoto()),
+      perfil.getTipo(),
+      perfil.onboardingPendente()
     );
   }
 
@@ -68,8 +73,9 @@ public class PerfilService {
       perfil.getUser().getId(),
       perfil.getEnderecoId(),
       perfil.getNome(),
-      perfil.getFoto(),
-      perfil.getTipo()
+      avatares.exibir(perfil.getFoto()),
+      perfil.getTipo(),
+      perfil.onboardingPendente()
     );
   }
 
@@ -87,12 +93,7 @@ public class PerfilService {
     }
 
     if (request.foto() != null) {
-      if (request.foto().length() > 500) {
-        throw new RegraNegocioException(
-          "Foto deve ter no máximo 500 caracteres", HttpStatus.BAD_REQUEST
-        );
-      }
-      perfil.setFoto(request.foto());
+      perfil.setFoto(avatares.paraSalvar(request.foto()));
     }
 
     if (request.tipo() != null) {
@@ -102,6 +103,7 @@ public class PerfilService {
         );
       }
       perfil.setTipo(request.tipo());
+      perfil.definirOnboardingConcluido(true);
     }
 
     if (request.enderecoId() != null) {

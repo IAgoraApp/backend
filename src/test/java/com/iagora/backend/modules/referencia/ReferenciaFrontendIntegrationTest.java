@@ -24,6 +24,10 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.mockito.ArgumentCaptor;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
@@ -45,6 +49,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 @AutoConfigureMockMvc
 class ReferenciaFrontendIntegrationTest {
 
+    @MockitoBean private JavaMailSender email;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private MockMvc mvc;
     @Autowired private UserRepository users;
@@ -78,7 +83,7 @@ class ReferenciaFrontendIntegrationTest {
         var anterior = org.springframework.test.util.ReflectionTestUtils.getField(google, "decoder");
         org.springframework.test.util.ReflectionTestUtils.setField(google, "decoder", decoder);
         try {
-            String email = UUID.randomUUID() + "@google.example";
+            String email = UUID.randomUUID() + "@gmail.com";
             var identidade = org.springframework.security.oauth2.jwt.Jwt.withTokenValue("credencial-teste")
                 .header("alg", "RS256").subject(UUID.randomUUID().toString())
                 .issuer("https://accounts.google.com").audience(java.util.List.of("iagora-test.apps.googleusercontent.com"))
@@ -115,6 +120,137 @@ class ReferenciaFrontendIntegrationTest {
     }
 
     @Test
+    void exigeConfirmacaoParaContasPessoaisEProfissionaisEReenviaLinkExpirado() throws Exception {
+        for (int tipo : new int[]{1, 2}) {
+            org.mockito.Mockito.reset(email);
+            String endereco = UUID.randomUUID() + "@integracao.example";
+            String senha = UUID.randomUUID().toString();
+            String login = """
+                {"email":"%s","senha":"%s"}
+                """.formatted(endereco, senha);
+            String cadastro = mvc.perform(post("/user/register").contentType("application/json")
+                    .content("{\"email\":\"" + endereco + "\",\"senha\":\"" + senha + "\",\"tipo\":" + tipo + "}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.confirmacaoSolicitada").value(true))
+                .andReturn().getResponse().getContentAsString();
+            Integer id = JsonPath.read(cadastro, "$.id");
+            mvc.perform(post("/user/login").contentType("application/json").content(login)).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.codigo").value("EMAIL_NAO_CONFIRMADO"));
+            String anterior = tokenEmail(1);
+            jdbc.update("update users set confirmacao_email_expira_em = ? where id = ?",
+                java.sql.Timestamp.from(Instant.now().minusSeconds(60)), id);
+            mvc.perform(pedidoConfirmacao(anterior)).andExpect(status().isBadRequest());
+            mvc.perform(post("/user/resend-verification").contentType("application/json")
+                .content("{\"email\":\"" + endereco + "\"}")).andExpect(status().isNoContent());
+            String token = tokenEmail(2);
+            mvc.perform(pedidoConfirmacao(anterior)).andExpect(status().isBadRequest());
+            mvc.perform(pedidoConfirmacao(token)).andExpect(status().isNoContent());
+            mvc.perform(pedidoConfirmacao(token)).andExpect(status().isBadRequest());
+            String entrada = mvc.perform(post("/user/login").contentType("application/json").content(login))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cadastroPendente").value(true))
+                .andReturn().getResponse().getContentAsString();
+            String sessao = JsonPath.read(entrada, "$.token");
+            mvc.perform(get("/user/" + id).header("Authorization", "Bearer " + sessao))
+                .andExpect(status().isOk());
+            if (tipo == 1) {
+                int perfil = perfis.findByUser_Id(id).orElseThrow().getId();
+                for (int momento : new int[]{1, 2}) {
+                    mvc.perform(patch("/perfis/" + perfil).header("Authorization", "Bearer " + sessao)
+                        .contentType("application/json").content("{\"tipo\":" + momento + "}"))
+                        .andExpect(status().isNoContent());
+                    mvc.perform(post("/user/login").contentType("application/json").content(login))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.cadastroPendente").value(false))
+                        .andExpect(jsonPath("$.momentoMoradia").value(momento));
+                }
+            }
+            User usuario = users.findById(id).orElseThrow();
+            usuario.setEmail(UUID.randomUUID() + "@integracao.example");
+            users.save(usuario);
+            mvc.perform(get("/user/" + id).header("Authorization", "Bearer " + sessao))
+                .andExpect(status().isUnauthorized());
+        }
+    }
+
+    @Test
+    void perfilSoAceitaAvataresDoCatalogo() throws Exception {
+        Integer perfil = perfis.findByUser_Id(cliente).orElseThrow().getId();
+        mvc.perform(get("/avatares")).andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].foto").value("/images/perfil-padrao.svg"));
+        mvc.perform(json(patch("/perfis/" + perfil), cliente, "{\"foto\":\"https://example.test/retrato.png\"}"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(json(patch("/perfis/" + perfil), cliente, "{\"foto\":\"/images/perfil-padrao.svg\"}"))
+            .andExpect(status().isNoContent());
+        mvc.perform(auth(get("/perfis/" + perfil), cliente)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.foto").value("/images/perfil-padrao.svg"));
+    }
+
+    @Test
+    void publicaSomentePlanosAtivosComOsDadosComerciaisCadastrados() throws Exception {
+        int plano = criar("/planos-assinatura", ADMIN, """
+            {"nome":"Plano teste","preco":25.5,"periodicidade":"mensal",
+             "beneficios":["Organização doméstica"],"funcionalidades":["Rotina"]}
+            """);
+        mvc.perform(get("/planos-assinatura")).andExpect(status().isOk())
+            .andExpect(jsonPath("$[?(@.id == " + plano + ")].preco").value(org.hamcrest.Matchers.hasItem(25.5)))
+            .andExpect(jsonPath("$[?(@.id == " + plano + ")].periodicidade").value(org.hamcrest.Matchers.hasItem("mensal")))
+            .andExpect(jsonPath("$[?(@.id == " + plano + ")].funcionalidades[0]").value(org.hamcrest.Matchers.hasItem("Rotina")));
+        mvc.perform(auth(patch("/planos-assinatura/" + plano + "/desativar"), ADMIN)).andExpect(status().isNoContent());
+        mvc.perform(get("/planos-assinatura")).andExpect(status().isOk())
+            .andExpect(jsonPath("$[?(@.id == " + plano + ")]").isEmpty());
+    }
+
+    @Test
+    void cadastroProfissionalValidaCnpjETelefoneAntesDePersistir() throws Exception {
+        String modelo = """
+            {"nome":"Empresa","cnpj":"%s","categoria":"Reparos","telefone":"%s","emailComercial":"empresa@referencia.test"}
+            """;
+        mvc.perform(json(post("/empresas/perfil"), empresa, modelo.formatted("11111111111111", "11987654321")))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.erro").value("Informe um CNPJ válido."));
+        mvc.perform(json(post("/empresas/perfil"), empresa, modelo.formatted("12.ABC.345/01DE-35", "00000000000")))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.erro").value("Informe um telefone comercial válido com DDD."));
+        mvc.perform(auth(get("/empresas/meu-perfil"), empresa)).andExpect(status().isNotFound());
+        mvc.perform(json(post("/empresas/perfil"), empresa, modelo.formatted("12.ABC.345/01DE-35", "+55 (11) 98765-4321")))
+            .andExpect(status().isCreated()).andExpect(jsonPath("$.cnpj").value("12ABC34501DE35"))
+            .andExpect(jsonPath("$.telefone").value("11987654321"));
+        mvc.perform(json(post("/empresas/perfil"), conta(2), modelo.formatted("12abc34501de35", "1134567890")))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.erro").value("CNPJ já cadastrado."));
+    }
+
+    private MockHttpServletRequestBuilder pedidoConfirmacao(String token) {
+        return post("/user/verify-email").contentType("application/json").content("{\"token\":\"" + token + "\"}");
+    }
+
+    private String tokenEmail(int envios) {
+        var captor = ArgumentCaptor.forClass(SimpleMailMessage.class);
+        org.mockito.Mockito.verify(email, org.mockito.Mockito.timeout(5000).times(envios)).send(captor.capture());
+        return captor.getValue().getText().split("#token=")[1].split("\\s")[0];
+    }
+
+    private void confirmarLinkUltimoEmail() throws Exception {
+        mvc.perform(pedidoConfirmacao(tokenEmail(1))).andExpect(status().isNoContent());
+    }
+
+    private User contaAutenticada(int id) {
+        var usuario = users.findById(id).orElseThrow();
+        if (!usuario.emailConfirmado()) {
+            usuario.confirmarEmail();
+            usuario = users.save(usuario);
+        }
+        return usuario;
+    }
+
+    private static String cnpj(int id) {
+        String base = "12345678%04d".formatted(id % 10000);
+        for (int digito = 0; digito < 2; digito++) {
+            int soma = 0;
+            for (int i = 0; i < base.length(); i++) {
+                soma += (base.charAt(i) - '0') * (2 + (base.length() - i - 1) % 8);
+            }
+            base += soma % 11 < 2 ? 0 : 11 - soma % 11;
+        }
+        return base;
+    }
+
+    @Test
     void recuperacaoInvalidaTokenAnteriorEAceitaUsoUnico() throws Exception {
         String senha = UUID.randomUUID().toString();
         String email = UUID.randomUUID() + "@integracao.example";
@@ -123,8 +259,9 @@ class ReferenciaFrontendIntegrationTest {
             """.formatted(email, senha))).andExpect(status().isCreated())
             .andReturn().getResponse().getContentAsString();
         int conta = JsonPath.read(resposta, "$.id");
-        String anterior = recuperacao.criarToken(conta);
-        String atual = recuperacao.criarToken(conta);
+        confirmarLinkUltimoEmail();
+        String anterior = recuperacao.criarToken(conta, email);
+        String atual = recuperacao.criarToken(conta, email);
         String novaSenha = UUID.randomUUID().toString();
         String alteracao = """
             {"token":"%s","novaSenha":"%s"}
@@ -406,9 +543,9 @@ class ReferenciaFrontendIntegrationTest {
     @Test
     void empresaPodeAbrirFichaComAvaliacoesLogoAposSalvarRascunho() throws Exception {
         criar("/empresas/perfil", empresa, """
-            {"nome":"Empresa de rascunho","cnpj":"%014d","categoria":"Reparos",
+            {"nome":"Empresa de rascunho","cnpj":"%s","categoria":"Reparos",
              "telefone":"11900000000","emailComercial":"rascunho@referencia.test"}
-            """.formatted(empresa));
+            """.formatted(cnpj(empresa)));
 
         int id = criar("/servicos", empresa, """
             {"titulo":"Instalação de prateleira","descricao":"Instalação em domicílio",
@@ -428,9 +565,9 @@ class ReferenciaFrontendIntegrationTest {
     @Test
     void marketplacePublicaAposPagamentoEConfirmaPropostaDoOutroParticipante() throws Exception {
         int perfilEmpresa = criar("/empresas/perfil", empresa, """
-            {"nome":"Empresa de teste","cnpj":"%014d","categoria":"Reparos","telefone":"11900000000",
+            {"nome":"Empresa de teste","cnpj":"%s","categoria":"Reparos","telefone":"11900000000",
              "emailComercial":"empresa@referencia.test","horarioAtendimento":{"segunda":"08:00"}}
-            """.formatted(empresa));
+            """.formatted(cnpj(empresa)));
         mvc.perform(auth(post("/empresas/meu-perfil/enviar-validacao"), empresa)).andExpect(status().isNoContent());
         mvc.perform(auth(patch("/admin/empresas/" + perfilEmpresa + "/aprovar"), ADMIN)).andExpect(status().isNoContent());
         int servico = criar("/servicos", empresa, """
@@ -439,7 +576,7 @@ class ReferenciaFrontendIntegrationTest {
         mvc.perform(auth(get("/servicos/" + servico), cliente)).andExpect(status().isNotFound());
         String arquivo = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aSakAAAAASUVORK5CYII=";
         var upload = new MockMultipartFile("arquivo", "foto.png", "image/png", Base64.getDecoder().decode(arquivo));
-        String resposta = mvc.perform(multipart("/servicos/" + servico + "/imagens").file(upload).header("Authorization", "Bearer " + jwt.gerarToken(empresa)))
+        String resposta = mvc.perform(multipart("/servicos/" + servico + "/imagens").file(upload).header("Authorization", "Bearer " + jwt.gerarToken(contaAutenticada(empresa))))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         String foto = JsonPath.read(resposta, "$.url");
         mvc.perform(json(patch("/servicos/" + servico), empresa, """
@@ -532,6 +669,6 @@ class ReferenciaFrontendIntegrationTest {
     }
 
     private MockHttpServletRequestBuilder auth(MockHttpServletRequestBuilder req, int userId) {
-        return req.header("Authorization", "Bearer " + jwt.gerarToken(userId));
+        return req.header("Authorization", "Bearer " + jwt.gerarToken(contaAutenticada(userId)));
     }
 }

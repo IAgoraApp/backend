@@ -27,6 +27,13 @@ public class PlanoAssinatura {
     @Column(name = "beneficios")
     private JsonNode beneficios;
 
+    @Column(name = "periodicidade", length = 40)
+    private String periodicidade;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "funcionalidades")
+    private JsonNode funcionalidades;
+
     @Column(name = "ativo", nullable = false)
     private Boolean ativo = true;
 
@@ -67,6 +74,11 @@ public class PlanoAssinatura {
     public void setBeneficios(JsonNode beneficios) {
         this.beneficios = beneficios;
     }
+
+    public String getPeriodicidade() { return periodicidade; }
+    public void setPeriodicidade(String periodicidade) { this.periodicidade = periodicidade; }
+    public JsonNode getFuncionalidades() { return funcionalidades; }
+    public void setFuncionalidades(JsonNode funcionalidades) { this.funcionalidades = funcionalidades; }
 
     public Boolean getAtivo() {
         return ativo;

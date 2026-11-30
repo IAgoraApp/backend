@@ -10,6 +10,7 @@ import jakarta.persistence.LockModeType;
 import jakarta.transaction.Transactional;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -45,7 +46,7 @@ public class PerfilEmpresaService {
         var item = new PerfilEmpresa();
         item.setUser(user);
         item.setDataCriacao(LocalDateTime.now());
-        aplicar(item, request);
+        aplicar(item, request, request.cnpj() == null ? null : DadosComerciais.cnpj(request.cnpj()));
         return resposta(repository.save(item));
     }
 
@@ -63,12 +64,14 @@ public class PerfilEmpresaService {
     public void atualizar(PerfilEmpresaRequest request, Integer userId) {
         var item = buscarDoUsuario(userId);
         entityManager.refresh(item, LockModeType.PESSIMISTIC_WRITE);
-        if ((request.cnpj() != null && !request.cnpj().equals(item.getCnpj()))
+        String cnpj = request.cnpj() == null || request.cnpj().equals(item.getCnpj())
+            ? item.getCnpj() : DadosComerciais.cnpj(request.cnpj());
+        if (!Objects.equals(cnpj, item.getCnpj())
             || (request.nome() != null && !request.nome().strip().equals(item.getNome()))) {
             item.setValidado(false);
             item.setStatusValidacao("rascunho");
         }
-        aplicar(item, request);
+        aplicar(item, request, cnpj);
     }
 
     @Transactional
@@ -131,7 +134,7 @@ public class PerfilEmpresaService {
         item.setStatusValidacao(aprovado ? "aprovado" : "reprovado");
     }
 
-    private void aplicar(PerfilEmpresa item, PerfilEmpresaRequest request) {
+    private void aplicar(PerfilEmpresa item, PerfilEmpresaRequest request, String cnpj) {
         if (request.enderecoId() != null && !request.enderecoId().equals(item.getEnderecoId())) {
             enderecos.verificarProprietario(request.enderecoId(), item.getUser().getId());
             item.setEnderecoId(request.enderecoId());
@@ -145,11 +148,11 @@ public class PerfilEmpresaService {
         if (item.getNome() == null) {
             throw new RegraNegocioException("Campo nome obrigatório", HttpStatus.BAD_REQUEST);
         }
-        if (request.cnpj() != null) {
-            if (request.cnpj().isBlank() || request.cnpj().strip().length() > 14 || !request.cnpj().matches("[0-9]{14}")) {
-                throw new RegraNegocioException("Campo cnpj inválido", HttpStatus.BAD_REQUEST);
+        if (cnpj != null && !cnpj.equals(item.getCnpj())) {
+            if (repository.existsByCnpj(cnpj)) {
+                throw new RegraNegocioException("CNPJ já cadastrado.", HttpStatus.CONFLICT);
             }
-            item.setCnpj(request.cnpj().strip());
+            item.setCnpj(cnpj);
         }
         if (item.getCnpj() == null) {
             throw new RegraNegocioException("Campo cnpj obrigatório", HttpStatus.BAD_REQUEST);
@@ -178,11 +181,8 @@ public class PerfilEmpresaService {
             }
             item.setBanner(request.banner().strip());
         }
-        if (request.telefone() != null) {
-            if (request.telefone().isBlank() || request.telefone().strip().length() > 20) {
-                throw new RegraNegocioException("Campo telefone inválido", HttpStatus.BAD_REQUEST);
-            }
-            item.setTelefone(request.telefone().strip());
+        if (request.telefone() != null && !request.telefone().equals(item.getTelefone())) {
+            item.setTelefone(DadosComerciais.telefone(request.telefone()));
         }
         if (item.getTelefone() == null) {
             throw new RegraNegocioException("Campo telefone obrigatório", HttpStatus.BAD_REQUEST);

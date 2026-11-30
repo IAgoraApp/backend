@@ -6,6 +6,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface PerfilEmpresaRepository extends JpaRepository<PerfilEmpresa, Integer> {
     Optional<PerfilEmpresa> findByUser_Id(Integer userId);
+    boolean existsByCnpj(String cnpj);
+    boolean existsByUser_Id(Integer userId);
     List<PerfilEmpresa> findByValidadoTrueOrderByIdAsc();
     List<PerfilEmpresa> findByStatusValidacaoOrderByIdAsc(String status);
 }

@@ -26,6 +26,10 @@ public class TokenResetService {
     this.entityManager = entityManager;
   }
 
+  public void revogarPorUsuario(Integer usuario) {
+    tokenResetRepository.findByUserId(usuario).ifPresent(tokenResetRepository::delete);
+  }
+
   private String gerarToken() {
     byte[] bytes = new byte[32];
 
@@ -47,10 +51,10 @@ public class TokenResetService {
   }
 
   @Transactional
-  public String criarToken(Integer userId) {
-    if (entityManager.find(User.class, userId, LockModeType.PESSIMISTIC_WRITE) == null) {
-      throw new RegraNegocioException("Conta indisponível", HttpStatus.NOT_FOUND);
-    }
+  public String criarToken(Integer userId, String emailEsperado) {
+    User usuario = entityManager.find(User.class, userId, LockModeType.PESSIMISTIC_WRITE);
+    if (usuario == null) throw new RegraNegocioException("Conta indisponível", HttpStatus.NOT_FOUND);
+    if (!emailEsperado.equalsIgnoreCase(usuario.getEmail())) return null;
     tokenResetRepository
       .findByUserId(userId)
       .ifPresent(atual -> {
@@ -76,15 +80,13 @@ public class TokenResetService {
       throw new RegraNegocioException("Token inválido ou expirado", HttpStatus.BAD_REQUEST);
     }
     String tokenHash = gerarHash(token);
+    Integer usuario = tokenResetRepository.buscarUsuarioPorHash(tokenHash)
+      .orElseThrow(TokenResetService::tokenInvalido);
+    if (entityManager.find(User.class, usuario, LockModeType.PESSIMISTIC_WRITE) == null) throw tokenInvalido();
 
     TokenReset tokenReset = tokenResetRepository
       .findByTokenHash(tokenHash)
-      .orElseThrow(() ->
-        new RegraNegocioException(
-          "Token inválido ou expirado",
-          HttpStatus.BAD_REQUEST
-        )
-      );
+      .orElseThrow(TokenResetService::tokenInvalido);
 
     if (!tokenReset.getExpiraEm().isAfter(LocalDateTime.now())) {
       throw new RegraNegocioException(
@@ -94,6 +96,10 @@ public class TokenResetService {
     }
 
     return tokenReset;
+  }
+
+  private static RegraNegocioException tokenInvalido() {
+    return new RegraNegocioException("Token inválido ou expirado", HttpStatus.BAD_REQUEST);
   }
 
   public void apagarToken(TokenReset tokenReset){

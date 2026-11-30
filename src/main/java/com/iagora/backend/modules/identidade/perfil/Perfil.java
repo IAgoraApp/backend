@@ -28,6 +28,9 @@ public class Perfil {
     @Column(nullable = false)
     private Integer tipo;
 
+    @Column(name = "onboarding_concluido")
+    private Boolean onboardingConcluido;
+
     public Perfil() {}
 
     public Perfil(User user, String nome, Integer tipo) {
@@ -70,6 +73,14 @@ public class Perfil {
 
     public void setFoto(String foto) {
         this.foto = foto;
+    }
+
+    public boolean onboardingPendente() {
+        return Boolean.FALSE.equals(onboardingConcluido);
+    }
+
+    public void definirOnboardingConcluido(boolean concluido) {
+        onboardingConcluido = concluido;
     }
 
     public Integer getTipo() {

@@ -7,5 +7,11 @@ public record PlanoAssinaturaRequest(
     String nome,
     String descricao,
     BigDecimal preco,
-    JsonNode beneficios
-) {}
+    JsonNode beneficios,
+    String periodicidade,
+    JsonNode funcionalidades
+) {
+    public PlanoAssinaturaRequest(String nome, String descricao, BigDecimal preco, JsonNode beneficios) {
+        this(nome, descricao, preco, beneficios, null, null);
+    }
+}

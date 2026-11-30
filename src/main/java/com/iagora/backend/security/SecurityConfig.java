@@ -37,11 +37,14 @@ public class SecurityConfig {
         auth
           .requestMatchers(HttpMethod.GET,
             "/receitas", "/receitas/{id}", "/receitas/{id}/imagem",
-            "/receitas/{receitaId}/itens", "/receitas/{receitaId}/itens/{id}"
+            "/receitas/{receitaId}/itens", "/receitas/{receitaId}/itens/{id}",
+            "/avatares", "/images/avatares/*", "/planos-assinatura"
           )
           .permitAll()
           .requestMatchers(
             "/user/register",
+            "/user/verify-email",
+            "/user/resend-verification",
             "/user/login",
             "/user/login/google",
             "/api/docs",

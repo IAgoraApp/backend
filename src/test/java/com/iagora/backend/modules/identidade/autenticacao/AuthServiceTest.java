@@ -25,7 +25,8 @@ class AuthServiceTest {
     perfilService = mock(PerfilService.class);
     casaService = mock(CasaService.class);
     authService = new AuthService(userRepository, mock(JwtService.class),
-      mock(TokenResetService.class), mock(EmailService.class), perfilService, casaService, mock(ReceitaService.class));
+      mock(TokenResetService.class), mock(EmailService.class), perfilService, casaService, mock(ReceitaService.class), mock(com.iagora.backend.modules.marketplace.perfilEmpresa.PerfilEmpresaRepository.class),
+      mock(org.springframework.context.ApplicationEventPublisher.class));
   }
 
   @Test

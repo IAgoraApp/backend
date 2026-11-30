@@ -1,5 +1,7 @@
 package com.iagora.backend.modules.identidade.autenticacao;
 import jakarta.persistence.*;
+import java.time.Instant;
+import java.util.UUID;
 
 @Entity 
 @Table (name= "users")
@@ -20,7 +22,16 @@ public class User {
     @Column(name = "google_subject", unique = true)
     private String googleSubject;
 
-    public  User(){}
+    @Column(name = "email_verificacao_id", length = 36)
+    private String emailVerificacaoId;
+
+    @Column(name = "confirmacao_email_hash", unique = true, length = 64)
+    private String confirmacaoEmailHash;
+
+    @Column(name = "confirmacao_email_expira_em")
+    private Instant confirmacaoEmailExpiraEm;
+
+    public User() {}
 
     public User(String email, String senha, Integer tipo){
         this.email = email;
@@ -48,8 +59,29 @@ public class User {
 
     public void setGoogleSubject(String googleSubject) { this.googleSubject = googleSubject; }
 
-    public void setEmail(String email){
+    public void setEmail(String email) {
         this.email = email;
+        emailVerificacaoId = null;
+        limparConfirmacaoPendente();
+    }
+
+    public String getEmailVerificacaoId() { return emailVerificacaoId; }
+    public boolean emailConfirmado() { return emailVerificacaoId != null; }
+    public Instant getConfirmacaoEmailExpiraEm() { return confirmacaoEmailExpiraEm; }
+
+    void solicitarConfirmacao(String hash, Instant expiraEm) {
+        confirmacaoEmailHash = hash;
+        confirmacaoEmailExpiraEm = expiraEm;
+    }
+
+    public void confirmarEmail() {
+        emailVerificacaoId = UUID.randomUUID().toString();
+        limparConfirmacaoPendente();
+    }
+
+    private void limparConfirmacaoPendente() {
+        confirmacaoEmailHash = null;
+        confirmacaoEmailExpiraEm = null;
     }
 
     public void setSenha(String senha){

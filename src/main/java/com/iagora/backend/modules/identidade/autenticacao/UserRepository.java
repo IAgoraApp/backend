@@ -12,6 +12,15 @@ public interface UserRepository extends JpaRepository <User, Integer>{
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<User> findByEmailIgnoreCase(String email);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<User> findWithLockById(Integer id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<User> findByConfirmacaoEmailHash(String hash);
+
+    boolean existsByIdAndEmailVerificacaoId(Integer id, String emailVerificacaoId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<User> findByGoogleSubject(String googleSubject);
 
     boolean existsByEmail(String email);

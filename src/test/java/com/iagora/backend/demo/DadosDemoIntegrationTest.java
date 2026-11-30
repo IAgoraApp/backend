@@ -37,6 +37,7 @@ class DadosDemoIntegrationTest {
 
     @Autowired private DadosDemo dados;
     @Autowired private AuthService auth;
+    @Autowired private com.iagora.backend.modules.identidade.autenticacao.UserRepository usuarios;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private MockMvc mvc;
 
@@ -69,6 +70,9 @@ class DadosDemoIntegrationTest {
         mvc.perform(get("/meu-dinheiro/gastos").header("Authorization", bearer(b)))
             .andExpect(status().isOk()).andExpect(jsonPath("$[0].nome").value("Transporte mensal"));
         var nova = auth.cadastrar(new CadastroRequest("novo@iagora.example", SENHA, 1));
+        var novaConta = usuarios.findById(nova.id()).orElseThrow();
+        novaConta.confirmarEmail();
+        usuarios.save(novaConta);
         mvc.perform(get("/meu-dinheiro/gastos").header("Authorization", bearer(login(nova.email()))))
             .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
         mvc.perform(get("/empresas/meus-servicos").header("Authorization", bearer(c)))

@@ -77,6 +77,25 @@ public class PlanoAssinaturaService {
         if (request.beneficios() != null) {
             item.setBeneficios(request.beneficios());
         }
+        if (request.periodicidade() != null) {
+            String periodicidade = request.periodicidade().strip();
+            if (periodicidade.length() > 40) {
+                throw new RegraNegocioException("Periodicidade inválida", HttpStatus.BAD_REQUEST);
+            }
+            item.setPeriodicidade(periodicidade.isEmpty() ? null : periodicidade);
+        }
+        if (request.funcionalidades() != null) {
+            var funcionalidades = request.funcionalidades();
+            if (!funcionalidades.isArray()) {
+                throw new RegraNegocioException("Informe uma lista de funcionalidades", HttpStatus.BAD_REQUEST);
+            }
+            for (var descricao : funcionalidades) {
+                if (!descricao.isString() || descricao.asText().isBlank() || descricao.asText().length() > 150) {
+                    throw new RegraNegocioException("Funcionalidade inválida", HttpStatus.BAD_REQUEST);
+                }
+            }
+            item.setFuncionalidades(funcionalidades);
+        }
     }
 
     public PlanoAssinaturaResponse resposta(PlanoAssinatura item) {
@@ -86,6 +105,8 @@ public class PlanoAssinaturaService {
             item.getDescricao(),
             item.getPreco(),
             item.getBeneficios(),
+            item.getPeriodicidade(),
+            item.getFuncionalidades(),
             item.getAtivo()
         );
     }

@@ -74,43 +74,56 @@ class AssistenteIntegrationTest {
       .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
     int categoriaId = JsonPath.read(categoria, "$.id");
     String proposta = """
-      {"nome":"Dividir a faxina","categoriaId":%d,"prazo":"2027-01-20T10:00:00"}
+      {"nome":"Dividir a faxina","categoriaId":%d,"categoria":"Casa","prazo":"2027-01-20T10:00:00","frequencia":"unica"}
       """.formatted(categoriaId);
     mvc.perform(auth(post("/assistente/tarefas"), outro).contentType("application/json").content(proposta))
       .andExpect(status().isForbidden());
+    mvc.perform(auth(post("/assistente/tarefas"), titular).contentType("application/json")
+        .content(proposta.replace("Casa", "Categoria antiga")))
+      .andExpect(status().isConflict());
+    mvc.perform(auth(get("/tarefas/usuario/" + titular), titular))
+      .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
     String tarefa = mvc.perform(auth(post("/assistente/tarefas"), titular).contentType("application/json").content(proposta))
       .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
     int tarefaId = JsonPath.read(tarefa, "$.id");
     mvc.perform(auth(get("/tarefas/" + tarefaId + "/execucoes"), titular))
       .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
+    String recorrente = mvc.perform(auth(post("/assistente/tarefas"), titular).contentType("application/json")
+        .content(proposta.replace("Dividir a faxina", "Faxina semanal").replace("unica", "semanal")))
+      .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+    int tarefaRecorrente = JsonPath.read(recorrente, "$.id");
+    mvc.perform(auth(get("/tarefas/" + tarefaRecorrente + "/recorrencia"), titular))
+      .andExpect(status().isOk()).andExpect(jsonPath("$.frequencia").value("semanal"))
+      .andExpect(jsonPath("$.diasSemana[0]").value("quarta"));
   }
 
   @Test
   void confirmaGastoPagoNaDataInformadaComCategoriaDaPropriaConta() throws Exception {
     int titular = conta();
     int outro = conta();
+
+    String criada = mvc.perform(auth(post("/categorias-financas"), titular).contentType("application/json")
+        .content("{\"nome\":\"Alimentação\"}"))
+      .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+    int categoria = JsonPath.read(criada, "$.id");
     String proposta = """
-      {"nome":"Almoço","tipo":"despesa","valor":20,"data":"2026-11-19","pago":true}
-      """;
+      {"nome":"Almoço","tipo":"despesa","valor":20,"data":"2026-11-19","pago":true,
+       "categoriaId":%d,"categoria":"Alimentação"}
+      """.formatted(categoria);
     mvc.perform(post("/assistente/lancamentos").contentType("application/json").content(proposta))
       .andExpect(status().isUnauthorized());
-    String criado = mvc.perform(auth(post("/assistente/lancamentos"), titular)
-        .contentType("application/json").content(proposta))
-      .andExpect(status().isCreated())
+    mvc.perform(auth(post("/assistente/lancamentos"), outro).contentType("application/json").content(proposta))
+      .andExpect(status().isForbidden());
+    mvc.perform(auth(post("/assistente/lancamentos"), titular).contentType("application/json")
+        .content(proposta.replace("Alimentação", "Outra")))
+      .andExpect(status().isConflict());
+    mvc.perform(auth(post("/assistente/lancamentos"), titular).contentType("application/json")
+        .content(proposta))
+      .andExpect(status().isCreated()).andExpect(jsonPath("$.categoriaId").value(categoria))
       .andExpect(jsonPath("$.userId").value(titular)).andExpect(jsonPath("$.valor").value(20.0))
       .andExpect(jsonPath("$.status").value("pago")).andExpect(jsonPath("$.pagoEm").value("2026-11-19"))
-      .andExpect(jsonPath("$.competencia").value("2026-11-01"))
-      .andReturn().getResponse().getContentAsString();
-    int categoria = JsonPath.read(criado, "$.categoriaId");
-    mvc.perform(auth(get("/categorias-financas/" + categoria), titular))
-      .andExpect(status().isOk()).andExpect(jsonPath("$.nome").value("Outros"));
-    mvc.perform(auth(post("/assistente/lancamentos"), titular)
-        .contentType("application/json").content(proposta))
-      .andExpect(status().isCreated()).andExpect(jsonPath("$.categoriaId").value(categoria));
-    String comCategoriaAlheia = proposta.strip().replace("}", ",\"categoriaId\":" + categoria + "}");
-    mvc.perform(auth(post("/assistente/lancamentos"), outro)
-        .contentType("application/json").content(comCategoriaAlheia))
-      .andExpect(status().isForbidden());
+      .andExpect(jsonPath("$.competencia").value("2026-11-01"));
+
   }
 
   @Test
@@ -147,6 +160,7 @@ class AssistenteIntegrationTest {
     usuario.setEmail(UUID.randomUUID() + "@assistente.test");
     usuario.setSenha("hash");
     usuario.setTipo(1);
+    usuario.confirmarEmail();
     return usuarios.save(usuario).getId();
   }
 
@@ -159,6 +173,6 @@ class AssistenteIntegrationTest {
   }
 
   private MockHttpServletRequestBuilder auth(MockHttpServletRequestBuilder requisicao, int usuario) {
-    return requisicao.header("Authorization", "Bearer " + jwt.gerarToken(usuario));
+    return requisicao.header("Authorization", "Bearer " + jwt.gerarToken(usuarios.findById(usuario).orElseThrow()));
   }
 }
