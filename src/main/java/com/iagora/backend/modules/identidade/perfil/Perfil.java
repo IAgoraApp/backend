@@ -3,6 +3,9 @@ package com.iagora.backend.modules.identidade.perfil;
 
 import com.iagora.backend.modules.identidade.autenticacao.User;
 import jakarta.persistence.*;
+import java.time.LocalDate;
+import java.time.Period;
+import java.time.ZoneId;
 
 @Entity
 @Table(name = "perfil")
@@ -22,6 +25,12 @@ public class Perfil {
     @Column(nullable = false, length = 150)
     private String nome;
 
+    @Column(length = 11)
+    private String cpf;
+
+    @Column(name = "data_nascimento")
+    private LocalDate dataNascimento;
+
     @Column(length = 500)
     private String foto;
 
@@ -30,6 +39,12 @@ public class Perfil {
 
     @Column(name = "onboarding_concluido")
     private Boolean onboardingConcluido;
+
+    @Column(name = "progresso_guia_gora", columnDefinition = "text")
+    private String progressoGuiaGora;
+
+    public String getProgressoGuiaGora() { return progressoGuiaGora; }
+    public void setProgressoGuiaGora(String valor) { progressoGuiaGora = valor; }
 
     public Perfil() {}
 
@@ -65,6 +80,25 @@ public class Perfil {
 
     public void setNome(String nome) {
         this.nome = nome;
+    }
+
+    public boolean dadosPessoaisCompletos() {
+        return cpf != null && dataNascimento != null;
+    }
+
+    public LocalDate getDataNascimento() {
+        return dataNascimento;
+    }
+
+    public Integer getIdade() {
+        return dataNascimento == null ? null :
+            Period.between(dataNascimento, LocalDate.now(ZoneId.of("America/Sao_Paulo"))).getYears();
+    }
+
+    public void definirDadosPessoais(String nomeCompleto, String cpf, LocalDate dataNascimento) {
+        this.nome = nomeCompleto;
+        this.cpf = cpf;
+        this.dataNascimento = dataNascimento;
     }
 
     public String getFoto() {

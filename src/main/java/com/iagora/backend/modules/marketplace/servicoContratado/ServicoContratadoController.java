@@ -30,6 +30,13 @@ public class ServicoContratadoController {
         return service.contratar(servicoId, request, usuario(authentication));
     }
 
+    @PostMapping("/servicos/{servicoId}/contratar-direto-teste")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ServicoContratadoResponse contratarDiretoTeste(@PathVariable Integer servicoId,
+            @RequestBody ServicoContratadoRequest request, Authentication authentication) {
+        return service.contratarDiretoEmTeste(servicoId, request, usuario(authentication));
+    }
+
     @PostMapping("/servicos/{servicoId}/contratar-com-conversa")
     @ResponseStatus(HttpStatus.CREATED)
     @Transactional

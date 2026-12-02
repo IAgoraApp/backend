@@ -59,7 +59,7 @@ class AuthServiceTest {
     ReflectionTestUtils.setField(usuario, "id", 9);
     when(userRepository.save(any(User.class))).thenReturn(usuario);
     when(perfilService.buscarPorUserId(9)).thenReturn(
-      new PerfilResponse(4, 9, null, "Visitante", null, 1, true));
+      new PerfilResponse(4, 9, null, "Visitante", null, 1, true, false, null));
     when(jwtService.gerarToken(usuario)).thenReturn("token-do-estande");
 
     var resposta = authService.cadastrar(new CadastroRequest("visitante@example.com", "senha-teste", 1));

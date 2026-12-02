@@ -28,7 +28,7 @@ public class PerfilEmpresa {
     @Column(name = "nome", nullable = false, length = 150)
     private String nome;
 
-    @Column(name = "cnpj", nullable = false, unique = true, length = 14)
+    @Column(name = "cnpj", unique = true, length = 18)
     private String cnpj;
 
     @Column(name = "descricao", columnDefinition = "text")

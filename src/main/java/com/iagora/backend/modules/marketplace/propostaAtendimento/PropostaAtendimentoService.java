@@ -61,6 +61,7 @@ public class PropostaAtendimentoService {
         var proposta = pendente(id, propostaId, userId, false);
         validarData(proposta.getDataAgendamento());
         var contratado = proposta.getContratado();
+        contratacaoService.exigirMaioridade(contratado.getPerfil());
         contratado.setDataAgendamento(proposta.getDataAgendamento());
         contratado.setValor(proposta.getValor());
         contratado.setStatus("aceito");

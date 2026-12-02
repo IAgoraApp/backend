@@ -66,6 +66,22 @@ public class CasaDesejadaService {
     }
 
     private void aplicar(CasaDesejada item, CasaDesejadaRequest request, Integer userId) {
+        if (request.dadosAnuncio() != null || item.getDadosAnuncio() != null) {
+            if (request.dadosAnuncio() == null || !Boolean.TRUE.equals(request.confirmado())) {
+                throw new RegraNegocioException("Confira e confirme os dados do imóvel.", HttpStatus.BAD_REQUEST);
+            }
+            var dados = request.dadosAnuncio();
+            ExtratorAnuncio.validarUrlOpcional(dados.link());
+            ExtratorAnuncio.validarUrlOpcional(dados.foto());
+            if ("fechado".equals(dados.etapa()) && !dados.contratoFechado()) {
+                throw new RegraNegocioException("Confirme que o contrato de compra ou aluguel foi fechado.", HttpStatus.BAD_REQUEST);
+            }
+            if (!List.of("mensal", "total").contains(request.valorTipo() == null ? "" : request.valorTipo())) {
+                throw new RegraNegocioException("Escolha compra ou aluguel.", HttpStatus.BAD_REQUEST);
+            }
+            item.setDadosAnuncio(dados);
+            if (request.valor() == null) item.setValor(null);
+        }
         if (request.endereco() != null) {
             item.setEnderecoId(enderecos.salvarResidencia(item.getEnderecoId(), userId, request.endereco()));
         } else if (request.enderecoId() != null && !request.enderecoId().equals(item.getEnderecoId())) {
@@ -133,7 +149,8 @@ public class CasaDesejadaService {
             item.getValor(),
             item.getValorTipo(),
             item.getMobilia(),
-            enderecos.buscarSeExistir(item.getEnderecoId())
+            enderecos.buscarSeExistir(item.getEnderecoId()),
+            item.getDadosAnuncio()
         );
     }
 }

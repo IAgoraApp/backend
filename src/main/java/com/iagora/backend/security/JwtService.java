@@ -105,7 +105,7 @@ public class JwtService {
       .orElse(false);
   }
 
-  private String vinculoSessao(User usuario) {
+  public String vinculoSessao(User usuario) {
     try {
       Mac mac = Mac.getInstance("HmacSHA256");
       mac.init(getChave());

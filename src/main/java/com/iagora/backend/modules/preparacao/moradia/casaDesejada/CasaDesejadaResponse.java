@@ -13,5 +13,6 @@ public record CasaDesejadaResponse(
     BigDecimal valor,
     String valorTipo,
     String mobilia,
-    EnderecoResponse endereco
+    EnderecoResponse endereco,
+    DadosAnuncio dadosAnuncio
 ) {}

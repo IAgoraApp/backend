@@ -10,7 +10,9 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Optional;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -43,13 +45,15 @@ public class AssinaturaService {
 
     private static final List<String> ATUAIS = List.of("pendente", "ativa", "atrasada");
 
+    public record CicloGora(int limite, LocalDate inicio) {}
+
     @Transactional
-    public int limiteGora(Integer userId) {
+    public Optional<CicloGora> cicloGora(Integer userId, LocalDateTime agora) {
         return repository.findFirstByUser_IdAndUser_TipoAndStatusAndPlano_PrecoGreaterThanOrderByIdDesc(
             userId, 1, "ativa", BigDecimal.ZERO)
-            .filter(item -> !item.mensalidadeVencida(LocalDateTime.now()))
-            .map(item -> PlanoComercial.limiteGora(item.getPlano().getCodigoComercial()))
-            .orElse(0);
+            .filter(item -> !item.mensalidadeVencida(agora))
+            .map(item -> new CicloGora(PlanoComercial.limiteGora(item.getPlano().getCodigoComercial()),
+                item.getInicioCiclo() == null ? agora.toLocalDate().withDayOfMonth(1) : item.getInicioCiclo().toLocalDate()));
     }
 
     @Transactional

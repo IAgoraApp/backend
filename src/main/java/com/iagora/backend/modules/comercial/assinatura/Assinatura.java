@@ -30,6 +30,17 @@ public class Assinatura {
     @Column(name = "inicio", nullable = false)
     private LocalDateTime inicio;
 
+    @Column(name = "inicio_ciclo")
+    private LocalDateTime inicioCiclo;
+
+    public LocalDateTime getInicioCiclo() {
+        return inicioCiclo;
+    }
+
+    public void setInicioCiclo(LocalDateTime inicioCiclo) {
+        this.inicioCiclo = inicioCiclo;
+    }
+
     @Column(name = "proxima_cobranca")
     private LocalDateTime proximaCobranca;
 

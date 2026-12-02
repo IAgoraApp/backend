@@ -3,6 +3,7 @@ package com.iagora.backend.modules.marketplace.servicoContratado;
 import com.iagora.backend.exception.RegraNegocioException;
 import com.iagora.backend.modules.comercial.assinatura.AssinaturaService;
 import com.iagora.backend.modules.endereco.EnderecoService;
+import com.iagora.backend.modules.identidade.perfil.Perfil;
 import com.iagora.backend.modules.identidade.perfil.PerfilRepository;
 import com.iagora.backend.modules.marketplace.propostaAtendimento.PropostaAtendimentoRepository;
 import com.iagora.backend.modules.marketplace.servico.ServicoService;
@@ -60,6 +61,7 @@ public class ServicoContratadoService {
             throw new RegraNegocioException("Somente um usuário comum pode contratar serviços", HttpStatus.FORBIDDEN);
         }
 
+        exigirMaioridade(perfil);
         var servico = servicoService.buscarVisivel(servicoId);
         var item = new ServicoContratado();
         item.setPerfil(perfil);
@@ -68,6 +70,47 @@ public class ServicoContratadoService {
         item.setValor(servico.getPreco() != null ? servico.getPreco() : BigDecimal.ZERO);
         item.exigirPagamentoPlataforma(pagamentosTeste);
         aplicar(item, request);
+        return resposta(repository.save(item));
+    }
+
+    @Transactional
+    public ServicoContratadoResponse contratarDiretoEmTeste(Integer servicoId, ServicoContratadoRequest request, Integer userId) {
+        if (!pagamentosTeste) {
+            throw new RegraNegocioException("Contratação simulada indisponível.", HttpStatus.CONFLICT);
+        }
+        var perfil = perfilRepository.findByUser_Id(userId)
+            .orElseThrow(() -> new RegraNegocioException("Somente contas pessoais podem contratar.", HttpStatus.FORBIDDEN));
+        if (!Integer.valueOf(1).equals(perfil.getUser().getTipo())) {
+            throw new RegraNegocioException("Somente contas pessoais podem contratar.", HttpStatus.FORBIDDEN);
+        }
+        entityManager.refresh(perfil, LockModeType.PESSIMISTIC_WRITE);
+        exigirMaioridade(perfil);
+
+        var servico = servicoService.buscarVisivel(servicoId);
+        if (!"fixo".equals(servico.getTipoPreco()) || servico.getPreco() == null || servico.getPreco().signum() <= 0
+                || request.valor() == null || request.valor().compareTo(servico.getPreco()) != 0) {
+            throw new RegraNegocioException("Confira o preço atual do serviço antes de contratar.", HttpStatus.CONFLICT);
+        }
+        if (request.endereco() == null && request.enderecoId() == null) {
+            throw new RegraNegocioException("Informe o endereço de atendimento.", HttpStatus.BAD_REQUEST);
+        }
+        var existente = repository.findFirstByPerfil_IdAndServico_IdAndStatusInOrderByIdDesc(
+            perfil.getId(), servicoId, List.of("pendente", "aceito", "em_andamento"));
+        if (existente.isPresent()) {
+            var pedido = existente.get();
+            if (pedido.getPagoEm() != null && pedido.getValor().compareTo(request.valor()) == 0) return resposta(pedido);
+            throw new RegraNegocioException("Já existe uma solicitação em aberto para este serviço.", HttpStatus.CONFLICT);
+        }
+
+        var item = new ServicoContratado();
+        item.setPerfil(perfil);
+        item.setServico(servico);
+        item.setDataContratacao(LocalDateTime.now());
+        item.setValor(servico.getPreco());
+        item.exigirPagamentoPlataforma(true);
+        aplicar(item, request);
+        item.setStatus("aceito");
+        registrarComissao(item);
         return resposta(repository.save(item));
     }
 
@@ -122,6 +165,7 @@ public class ServicoContratadoService {
     public ServicoContratadoResponse comprarEmTeste(Integer id, BigDecimal valorConfirmado, Integer userId) {
         var item = buscarParticipante(id, userId, true);
         exigirCliente(item, userId);
+        exigirMaioridade(item.getPerfil());
         if (!pagamentosTeste || !item.exigePagamentoPlataforma()) {
             throw new RegraNegocioException("Pagamento pelo I Agora indisponível para este pedido", HttpStatus.CONFLICT);
         }
@@ -131,13 +175,17 @@ public class ServicoContratadoService {
         }
         if (item.getPagoEm() != null) return resposta(item);
         exigirStatus(item, "aceito");
+        registrarComissao(item);
+        return resposta(item);
+    }
+
+    private void registrarComissao(ServicoContratado item) {
         var agora = LocalDateTime.now().truncatedTo(ChronoUnit.MICROS);
         var empresa = item.getServico().getEmpresa().getUser().getId();
         int taxa = assinaturas.temHolofoteAtivo(empresa, agora) ? 12 : 15;
         var comissao = item.getValor().multiply(BigDecimal.valueOf(taxa))
             .movePointLeft(2).setScale(2, RoundingMode.HALF_UP);
         item.registrarPagamento(agora, taxa, comissao);
-        return resposta(item);
     }
 
     @Transactional
@@ -169,6 +217,16 @@ public class ServicoContratadoService {
         }
     }
 
+    public void exigirMaioridade(Perfil perfil) {
+        Integer idade = perfil.getIdade();
+        if (idade == null) {
+            throw new RegraNegocioException("Complete seus dados pessoais no perfil para contratar serviços.", HttpStatus.FORBIDDEN);
+        }
+        if (idade < 18) {
+            throw new RegraNegocioException("A contratação de serviços está disponível a partir de 18 anos.", HttpStatus.FORBIDDEN);
+        }
+    }
+
     private boolean cliente(ServicoContratado item, Integer userId) {
         return item.getPerfil().getUser().getId().equals(userId);
     }
@@ -179,6 +237,7 @@ public class ServicoContratadoService {
             throw new RegraNegocioException("Operação exclusiva da empresa", HttpStatus.FORBIDDEN);
         }
         exigirStatus(item, anterior);
+        if ("aceito".equals(proximo)) exigirMaioridade(item.getPerfil());
         if (item.exigePagamentoPlataforma()) {
             if ("aceito".equals(proximo)) {
                 throw new RegraNegocioException("Envie uma proposta para o cliente confirmar", HttpStatus.CONFLICT);

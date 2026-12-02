@@ -46,7 +46,7 @@ public class PerfilEmpresaService {
         var item = new PerfilEmpresa();
         item.setUser(user);
         item.setDataCriacao(LocalDateTime.now());
-        aplicar(item, request, request.cnpj() == null ? null : DadosComerciais.cnpj(request.cnpj()));
+        aplicar(item, request, DadosComerciais.cnpjOpcional(request.cnpj()));
         return resposta(repository.save(item));
     }
 
@@ -65,7 +65,7 @@ public class PerfilEmpresaService {
         var item = buscarDoUsuario(userId);
         entityManager.refresh(item, LockModeType.PESSIMISTIC_WRITE);
         String cnpj = request.cnpj() == null || request.cnpj().equals(item.getCnpj())
-            ? item.getCnpj() : DadosComerciais.cnpj(request.cnpj());
+            ? item.getCnpj() : DadosComerciais.cnpjOpcional(request.cnpj());
         if (!Objects.equals(cnpj, item.getCnpj())
             || (request.nome() != null && !request.nome().strip().equals(item.getNome()))) {
             item.setValidado(false);
@@ -148,14 +148,11 @@ public class PerfilEmpresaService {
         if (item.getNome() == null) {
             throw new RegraNegocioException("Campo nome obrigatório", HttpStatus.BAD_REQUEST);
         }
-        if (cnpj != null && !cnpj.equals(item.getCnpj())) {
-            if (repository.existsByCnpj(cnpj)) {
+        if (!Objects.equals(cnpj, item.getCnpj())) {
+            if (cnpj != null && repository.existsByCnpj(cnpj)) {
                 throw new RegraNegocioException("CNPJ já cadastrado.", HttpStatus.CONFLICT);
             }
             item.setCnpj(cnpj);
-        }
-        if (item.getCnpj() == null) {
-            throw new RegraNegocioException("Campo cnpj obrigatório", HttpStatus.BAD_REQUEST);
         }
         if (request.descricao() != null) {
             item.setDescricao(request.descricao().strip());

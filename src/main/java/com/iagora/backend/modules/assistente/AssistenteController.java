@@ -72,6 +72,7 @@ public class AssistenteController {
   private final ExecucaoTarefaController execucoes;
   private final TransacaoFinanceiraController financas;
   private final MetaMudancaController metas;
+  private final com.iagora.backend.modules.preparacao.moradia.casaDesejada.CasaDesejadaService imoveis;
 
   public AssistenteController(GeminiService gemini, AcessoAssistente acesso, FranquiaGora franquia, ReceitaController receitas,
       TarefaController tarefas, CategoriaTarefaService categorias,
@@ -79,7 +80,7 @@ public class AssistenteController {
       CasaController casas, EstoqueItemController estoque, ProdutoController produtos,
       CategoriaFinancasService categoriasFinancas, EntityManager entityManager,
       ComprasController compras, LimpezaController limpezas, JornadaController jornadas,
-      PerfilRepository perfis, RecorrenciaTarefaService recorrencias) {
+      PerfilRepository perfis, RecorrenciaTarefaService recorrencias, com.iagora.backend.modules.preparacao.moradia.casaDesejada.CasaDesejadaService imoveis) {
     this.gemini = gemini;
     this.acesso = acesso;
     this.franquia = franquia;
@@ -99,6 +100,7 @@ public class AssistenteController {
     this.execucoes = execucoes;
     this.financas = financas;
     this.metas = metas;
+    this.imoveis = imoveis;
   }
 
   public record Mensagem(
@@ -125,9 +127,13 @@ public class AssistenteController {
       throw new RegraNegocioException("Envie uma mensagem para o assistente.", HttpStatus.BAD_REQUEST);
     }
     gemini.verificarConfiguracao();
-    boolean preparacao = perfis.findByUser_Id(id).map(perfil -> perfil.getTipo() == 2).orElse(false);
+    var perfil = perfis.findByUser_Id(id);
+    boolean preparacao = perfil.map(item -> item.getTipo() == 2).orElse(false);
+    String momentoMoradia = perfil.filter(item -> !item.onboardingPendente())
+      .map(item -> preparacao ? "planejando a mudança" : "mora sozinho").orElse("não informado");
     var pedidoComPerfil = new Pedido(pedido.mensagens(), preparacao);
-    var dados = ReceitaOrientacao.inicio(pedidoComPerfil) >= 0 ? Map.of() : consultar(id, autenticacao);
+    var dados = ReceitaOrientacao.inicio(pedidoComPerfil) >= 0
+      ? Map.of() : consultar(id, autenticacao, momentoMoradia);
     var reserva = franquia.reservar(id);
     try {
       return ResponseEntity.ok().cacheControl(CacheControl.noStore())
@@ -203,9 +209,26 @@ public class AssistenteController {
     }
   }
 
-  private Object consultar(int usuario, JwtAuthenticationToken autenticacao) {
+  private Object consultar(int usuario, JwtAuthenticationToken autenticacao, String momentoMoradia) {
     var moradias = casas.buscarPorUserId(usuario).stream().limit(5).toList();
     return Map.of(
+      "momentoMoradia", momentoMoradia,
+      "imoveisConfirmados", "planejando a mudança".equals(momentoMoradia)
+        ? imoveis.listarPorUsuario(usuario).stream()
+          .filter(i -> i.dadosAnuncio() != null && i.dadosAnuncio().compartilharGora())
+          .limit(15).map(i -> {
+            var dados = new java.util.LinkedHashMap<String, Object>();
+            dados.put("titulo", i.titulo());
+            dados.put("localizacao", i.dadosAnuncio().localizacao());
+            dados.put("modalidade", i.valorTipo());
+            dados.put("valor", i.valor());
+            dados.put("area", i.dadosAnuncio().area());
+            dados.put("quartos", i.dadosAnuncio().quartos());
+            dados.put("condominio", i.dadosAnuncio().condominio());
+            dados.put("iptu", i.dadosAnuncio().iptu());
+            dados.values().removeIf(java.util.Objects::isNull);
+            return dados;
+          }).toList() : java.util.List.of(),
       "receitas", receitas.buscarPorUserId(usuario).stream().limit(30)
         .map(r -> Map.of("nome", r.nome(), "tipo", r.tipo() == null ? "" : r.tipo())).toList(),
       "despensa", moradias.stream()

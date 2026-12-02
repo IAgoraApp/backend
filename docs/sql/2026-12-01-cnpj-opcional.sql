@@ -1,0 +1,1 @@
+ALTER TABLE perfil_empresa MODIFY COLUMN cnpj VARCHAR(18) NULL;

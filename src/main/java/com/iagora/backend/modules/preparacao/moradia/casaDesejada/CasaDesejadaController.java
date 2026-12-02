@@ -19,9 +19,17 @@ public class CasaDesejadaController {
 
     @PostMapping("/casas-desejadas")
     @ResponseStatus(HttpStatus.CREATED)
-    public CasaDesejadaResponse cadastrar(@RequestBody CasaDesejadaRequest request, Authentication authentication) {
+    public CasaDesejadaResponse cadastrar(@jakarta.validation.Valid @RequestBody CasaDesejadaRequest request, Authentication authentication) {
         return service.cadastrar(request, usuario(authentication));
     }
+
+    @PostMapping("/casas-desejadas/previa")
+    public java.util.Map<String, Object> previa(@RequestBody LinkAnuncio pedido, Authentication authentication) {
+        usuario(authentication);
+        return ExtratorAnuncio.extrair(pedido.link());
+    }
+
+    public record LinkAnuncio(String link) {}
 
     @GetMapping("/casas-desejadas")
     public List<CasaDesejadaResponse> listar(Authentication authentication) {
@@ -35,7 +43,7 @@ public class CasaDesejadaController {
 
     @PatchMapping("/casas-desejadas/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void atualizar(@PathVariable Integer id, @RequestBody CasaDesejadaRequest request, Authentication authentication) {
+    public void atualizar(@PathVariable Integer id, @jakarta.validation.Valid @RequestBody CasaDesejadaRequest request, Authentication authentication) {
         service.atualizar(id, request, usuario(authentication));
     }
 

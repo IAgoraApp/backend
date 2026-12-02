@@ -47,6 +47,8 @@ public class SecurityConfig {
             "/user/resend-verification",
             "/user/login",
             "/user/login/google",
+            "/user/renovar-sessao",
+            "/user/revogar-sessao",
             "/api/docs",
             "/",
             "/api/health",

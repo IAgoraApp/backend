@@ -9,13 +9,16 @@ public class LoginGoogleController {
 
   private final LoginGoogleService google;
 
-  public LoginGoogleController(LoginGoogleService google) {
+  private final RenovacaoSessaoService renovacao;
+
+  public LoginGoogleController(LoginGoogleService google, RenovacaoSessaoService renovacao) {
+    this.renovacao = renovacao;
     this.google = google;
   }
 
   @PostMapping("/user/login/google")
   public LoginResponse logar(@RequestBody CredencialGoogle request) {
-    return google.logar(request.credential(), request.senha(), request.tipo());
+    return renovacao.abrir(google.logar(request.credential(), request.senha(), request.tipo()));
   }
 
   public record CredencialGoogle(String credential, String senha, Integer tipo) {}

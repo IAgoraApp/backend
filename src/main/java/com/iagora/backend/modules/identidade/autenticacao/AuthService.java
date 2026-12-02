@@ -11,6 +11,7 @@ import com.iagora.backend.security.JwtService;
 import com.iagora.backend.modules.marketplace.perfilEmpresa.PerfilEmpresaRepository;
 import jakarta.transaction.Transactional;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Locale;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -79,11 +80,16 @@ public class AuthService {
     String senhaHash = passwordEncoder.encode(request.senha());
 
     User usuario = new User(email, senhaHash, request.tipo());
+    if (request.tipo() == 1) usuario.iniciarTesteGora(Instant.now());
 
     User user = userRepository.save(usuario);
 
     if (Integer.valueOf(1).equals(user.getTipo())) {
       perfilService.criar(user);
+      if (request.nomeCompleto() != null || request.cpf() != null || request.dataNascimento() != null) {
+        perfilService.completarDadosPessoais(perfilService.buscarPorUserId(user.getId()).id(),
+            request.nomeCompleto(), request.cpf(), request.dataNascimento());
+      }
       casaService.criar(user);
     }
 
