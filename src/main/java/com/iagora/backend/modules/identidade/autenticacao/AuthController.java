@@ -14,7 +14,10 @@ public class AuthController {
 
   private final ConfirmacaoEmailService confirmacaoEmail;
 
-  public AuthController(AuthService authService, ConfirmacaoEmailService confirmacaoEmail) {
+  private final RenovacaoSessaoService renovacao;
+
+  public AuthController(AuthService authService, ConfirmacaoEmailService confirmacaoEmail, RenovacaoSessaoService renovacao) {
+    this.renovacao = renovacao;
     this.authService = authService;
     this.confirmacaoEmail = confirmacaoEmail;
   }
@@ -22,7 +25,11 @@ public class AuthController {
   @PostMapping("/user/register")
   @ResponseStatus(HttpStatus.CREATED)
   public CadastroResponse cadastrar(@RequestBody CadastroRequest request) {
-    var conta = authService.cadastrar(request);
+    if (Integer.valueOf(1).equals(request.tipo()) &&
+        (request.nomeCompleto() == null || request.cpf() == null || request.dataNascimento() == null)) {
+      throw new RegraNegocioException("Informe nome completo, CPF e data de nascimento.", HttpStatus.BAD_REQUEST);
+    }
+    var conta = renovacao.abrir(authService.cadastrar(request));
     return new CadastroResponse(conta.id(), conta.email(), conta.tipo(), false, conta);
   }
 
@@ -51,8 +58,21 @@ public class AuthController {
   @PostMapping("/user/login")
   @ResponseStatus(HttpStatus.OK)
   public LoginResponse logar(@RequestBody LoginRequest request) {
-    return authService.logar(request);
+    return renovacao.abrir(authService.logar(request));
   }
+
+  public record TokenRenovacao(String renovacao) {}
+
+  @PostMapping("/user/renovar-sessao")
+  public org.springframework.http.ResponseEntity<LoginResponse> renovar(@RequestBody TokenRenovacao request) {
+    return org.springframework.http.ResponseEntity.ok()
+      .cacheControl(org.springframework.http.CacheControl.noStore())
+      .body(renovacao.renovar(request.renovacao()));
+  }
+
+  @PostMapping("/user/revogar-sessao")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void revogar(@RequestBody TokenRenovacao request) { renovacao.revogar(request.renovacao()); }
 
   @SomenteProprietario
   @GetMapping({"/user/{id}", "/users/{id}"})

@@ -22,6 +22,7 @@ import com.iagora.backend.modules.casa.tarefa.tarefa.TarefaRequest;
 import com.iagora.backend.modules.casa.tarefa.tarefa.TarefaService;
 import com.iagora.backend.modules.financas.contaFinanceira.ContaFinanceiraRequest;
 import com.iagora.backend.modules.financas.contaFinanceira.ContaFinanceiraService;
+import com.iagora.backend.modules.comercial.planoPublicacao.PlanoPublicacaoService;
 import com.iagora.backend.modules.identidade.autenticacao.AuthService;
 import com.iagora.backend.modules.identidade.autenticacao.CadastroRequest;
 import com.iagora.backend.modules.identidade.autenticacao.UserRepository;
@@ -29,6 +30,8 @@ import com.iagora.backend.modules.identidade.perfil.PerfilRequest;
 import com.iagora.backend.modules.identidade.perfil.PerfilService;
 import com.iagora.backend.modules.marketplace.perfilEmpresa.PerfilEmpresaRequest;
 import com.iagora.backend.modules.marketplace.perfilEmpresa.PerfilEmpresaService;
+import com.iagora.backend.modules.marketplace.publicacaoServico.PublicacaoServicoRequest;
+import com.iagora.backend.modules.marketplace.publicacaoServico.PublicacaoServicoService;
 import com.iagora.backend.modules.marketplace.servico.ServicoRequest;
 import com.iagora.backend.modules.marketplace.servico.ServicoService;
 import com.iagora.backend.modules.preparacao.aprendizado.aula.AulaService;
@@ -57,6 +60,8 @@ import org.springframework.stereotype.Service;
 @Service
 @Profile("demo & !prod & !production")
 public class ContasDemo {
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager entityManager;
     public static final String EMAIL_A = "moradia@demo.iagora.example";
     public static final String EMAIL_B = "planejamento@demo.iagora.example";
     public static final String EMAIL_C = "empresa@demo.iagora.example";
@@ -88,6 +93,8 @@ public class ContasDemo {
     private final ProgressoAulaService progresso;
     private final PerfilEmpresaService empresas;
     private final ServicoService servicos;
+    private final PlanoPublicacaoService planosPublicacao;
+    private final PublicacaoServicoService publicacoes;
 
     public ContasDemo(UserRepository usuarios, AuthService autenticacao, PerfilService perfis,
             CasaService casas, ComodoService comodos, LimpezaService limpezas, ProdutoService produtos,
@@ -96,7 +103,8 @@ public class ContasDemo {
             TarefaService tarefas, ExecucaoTarefaService execucoes, ContaFinanceiraService contasFinanceiras, CasaDesejadaService imoveis,
             PlanoMoradiaService planos, CustoMoradiaService custos, GastoPreparacaoService gastos,
             JornadaService jornadas, EtapaJornadaService etapas, TarefaJornadaService tarefasJornada,
-            AulaService aulas, ProgressoAulaService progresso, PerfilEmpresaService empresas, ServicoService servicos) {
+            AulaService aulas, ProgressoAulaService progresso, PerfilEmpresaService empresas, ServicoService servicos,
+            PlanoPublicacaoService planosPublicacao, PublicacaoServicoService publicacoes) {
         this.usuarios = usuarios;
         this.autenticacao = autenticacao;
         this.perfis = perfis;
@@ -124,12 +132,15 @@ public class ContasDemo {
         this.progresso = progresso;
         this.empresas = empresas;
         this.servicos = servicos;
+        this.planosPublicacao = planosPublicacao;
+        this.publicacoes = publicacoes;
     }
 
     public void popular(String senhaA, String senhaB, String senhaC) {
         criarConta(EMAIL_A, senhaA, 1, this::popularMoradia);
         criarConta(EMAIL_B, senhaB, 1, this::popularPlanejamento);
         criarConta(EMAIL_C, senhaC, 2, this::popularEmpresa);
+        criarConta("catalogo@demo.iagora.example", senhaC, 2, this::popularCatalogo);
     }
 
     private void criarConta(String email, String senha, int tipo, IntConsumer popular) {
@@ -143,7 +154,9 @@ public class ContasDemo {
     }
 
     private void popularMoradia(int usuario) {
-        perfis.atualizar(perfis.buscarPorUserId(usuario).id(), new PerfilRequest("Júlia (demo)", null, 1, null));
+        int perfil = perfis.buscarPorUserId(usuario).id();
+        perfis.completarDadosPessoais(perfil, "Júlia de Demonstração", "52998224725", LocalDate.of(1997, 1, 1));
+        perfis.atualizar(perfil, new PerfilRequest("Júlia (demo)", null, 1, null));
         int casa = casas.buscarPorUserId(usuario).getFirst().id();
         int cozinha = comodos.cadastrar(new ComodoRequest(casa, "Cozinha", "cozinha", "Cozinha do apartamento")).id();
         comodos.cadastrar(new ComodoRequest(casa, "Quarto", "quarto", "Quarto principal"));
@@ -161,7 +174,9 @@ public class ContasDemo {
     }
 
     private void popularPlanejamento(int usuario) {
-        perfis.atualizar(perfis.buscarPorUserId(usuario).id(), new PerfilRequest("Rafael (demo)", null, 2, null));
+        int perfil = perfis.buscarPorUserId(usuario).id();
+        perfis.completarDadosPessoais(perfil, "Rafael de Demonstração", "11144477735", LocalDate.of(1998, 1, 1));
+        perfis.atualizar(perfil, new PerfilRequest("Rafael (demo)", null, 2, null));
         int imovel = imoveis.cadastrar(new CasaDesejadaRequest(null, "Studio perto do trabalho",
             "Opção de um dormitório com acesso a transporte", "Apartamento", BigDecimal.valueOf(1250),
             "mensal", "sem-moveis", null, null), usuario).id();
@@ -176,6 +191,32 @@ public class ContasDemo {
             "moradia", 1, mudanca.minusWeeks(3), null), usuario).id();
         tarefasJornada.cadastrar(etapa, new TarefaJornadaRequest("Comparar três imóveis", null, 1), usuario);
         aulas.listar().stream().findFirst().ifPresent(aula -> progresso.concluir(aula.id(), usuario));
+    }
+
+    private void popularCatalogo(int usuario) {
+        var empresa = empresas.cadastrar(new PerfilEmpresaRequest(null, "[Demo] Serviços da Casa", null,
+            "Conta fictícia do catálogo de demonstração.", "manutencao", null, null, "1134567890",
+            null, null, "catalogo@demo.iagora.example", null), usuario);
+        empresas.enviarValidacao(usuario);
+        entityManager.flush();
+        empresas.aprovar(empresa.id());
+        int vitrine = planosPublicacao.listar().stream()
+            .filter(plano -> "Vitrine".equals(plano.nome()) && plano.preco().signum() == 0)
+            .findFirst().orElseThrow().id();
+        publicarExemplo(usuario, vitrine, "Limpeza de apartamento", "limpeza", 150);
+        publicarExemplo(usuario, vitrine, "Instalação de luminária", "instalacoes", 95);
+        publicarExemplo(usuario, vitrine, "Pequena mudança residencial", "mudancas", 300);
+    }
+
+    private void publicarExemplo(int usuario, int vitrine, String nome, String categoria, int valor) {
+        var servico = servicos.cadastrar(new ServicoRequest(null, "[Demo] " + nome,
+            "Serviço fictício para demonstrar o catálogo e a contratação simulada.", null, categoria,
+            BigDecimal.valueOf(valor), "fixo", null), usuario);
+        servicos.enviarValidacao(servico.id(), usuario);
+        entityManager.flush();
+        servicos.aprovar(servico.id());
+        entityManager.flush();
+        publicacoes.cadastrar(servico.id(), new PublicacaoServicoRequest(vitrine), usuario);
     }
 
     private void popularEmpresa(int usuario) {

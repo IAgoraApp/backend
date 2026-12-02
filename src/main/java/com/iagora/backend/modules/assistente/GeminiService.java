@@ -59,6 +59,13 @@ public class GeminiService {
 
     Receita: use nome, descricao opcional, preparo e de um a trinta ingredientes, com nomeItem e quantidade positiva
     de até duas casas decimais. Inclua a unidade em nomeItem quando fizer sentido, por exemplo "farinha (g)".
+    Para dicas e avisos, priorize compromissos, metas e listas já cadastrados que sejam relevantes para o pedido.
+    Explique em que registro baseou a orientação sem inventar nomes, valores, eventos ou detalhes do perfil.
+    Uma lista vazia significa ausência de registros na plataforma, não ausência do fato na vida da pessoa.
+    Quando faltar dado relevante, diga qual é e proponha o próximo passo sem assumir uma resposta.
+    Compare imóveis somente a partir de imoveisConfirmados. Compare compra e aluguel separadamente.
+    Só some valor mensal, condomínio e IPTU quando os três valores estiverem disponíveis.
+    Só calcule preço por metro quadrado se houver preço de compra e área positiva. Identifique dados ausentes e trate sugestões como orientação.
     Use apenas chaves de pagina fornecidas, sem escrever URLs. Tarefas usam "rotina" e receitas usam "cozinha".
     Em modoPreparacao, checklist de mudança usa "jornada", simulação e acompanhamento financeiro usam "financas-b".
     No outro perfil, finanças usa a chave "financas".

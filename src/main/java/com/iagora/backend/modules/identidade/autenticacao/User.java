@@ -1,6 +1,7 @@
 package com.iagora.backend.modules.identidade.autenticacao;
 import jakarta.persistence.*;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 @Entity 
@@ -30,6 +31,32 @@ public class User {
 
     @Column(name = "confirmacao_email_expira_em")
     private Instant confirmacaoEmailExpiraEm;
+
+    @Column(name = "inicio_teste_gora")
+    private Instant inicioTesteGora;
+
+    @Column(name = "usos_teste_gora")
+    private Integer usosTesteGora;
+
+    public void iniciarTesteGora(Instant agora) {
+        if (inicioTesteGora == null) inicioTesteGora = agora;
+    }
+
+    public boolean testeGoraValido(Instant agora) {
+        return inicioTesteGora != null && agora.isBefore(inicioTesteGora.plus(30, ChronoUnit.DAYS));
+    }
+
+    public int usosTesteGora() {
+        return usosTesteGora == null ? 0 : usosTesteGora;
+    }
+
+    public void reservarUsoTesteGora() {
+        usosTesteGora = usosTesteGora() + 1;
+    }
+
+    public void liberarUsoTesteGora() {
+        usosTesteGora = Math.max(0, usosTesteGora() - 1);
+    }
 
     public User() {}
 

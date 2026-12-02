@@ -57,7 +57,7 @@ class DadosDemoIntegrationTest {
         var tabelas = new String[]{"users", "produto", "receitas", "receita_item", "aula", "quiz", "questao",
             "alternativa", "plano_publicacao", "plano_assinatura", "comodo", "gasto_preparacao", "servico"};
         var primeiraExecucao = java.util.Arrays.stream(tabelas).map(this::contagem).toList();
-        assertThat(primeiraExecucao).containsExactly(3, 9, 4, 8, 6, 6, 6, 18, 1, 3, 2, 1, 1);
+        assertThat(primeiraExecucao).containsExactly(4, 9, 4, 8, 6, 6, 6, 18, 1, 3, 2, 1, 4);
         dados.run(new DefaultApplicationArguments());
         assertThat(java.util.Arrays.stream(tabelas).map(this::contagem).toList()).isEqualTo(primeiraExecucao);
 
@@ -90,6 +90,9 @@ class DadosDemoIntegrationTest {
             .andExpect(jsonPath("$[1].nome").value("Independência"))
             .andExpect(jsonPath("$[1].preco").value(47.90))
             .andExpect(jsonPath("$[1].limiteMensalGora").value(300));
+        mvc.perform(get("/servicos").header("Authorization", bearer(a)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(3))
+            .andExpect(jsonPath("$[0].titulo").value(org.hamcrest.Matchers.startsWith("[Demo] ")));
         String planosEmpresa = mvc.perform(get("/planos-assinatura").param("empresa", "true"))
             .andExpect(status().isOk()).andExpect(jsonPath("$[0].nome").value("Holofote"))
             .andExpect(jsonPath("$[0].preco").value(49.90))

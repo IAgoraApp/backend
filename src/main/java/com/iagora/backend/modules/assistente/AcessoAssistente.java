@@ -1,28 +1,27 @@
 package com.iagora.backend.modules.assistente;
 
 import com.iagora.backend.exception.RegraNegocioException;
-import com.iagora.backend.modules.comercial.assinatura.AssinaturaService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
 
 @Component
 class AcessoAssistente {
-  private final AssinaturaService assinaturas;
+  private final FranquiaGora franquia;
 
-  AcessoAssistente(AssinaturaService assinaturas) {
-    this.assinaturas = assinaturas;
+  AcessoAssistente(FranquiaGora franquia) {
+    this.franquia = franquia;
   }
 
   boolean permitido(JwtAuthenticationToken autenticacao) {
-    return assinaturas.limiteGora(usuario(autenticacao)) > 0;
+    return franquia.temAcesso(usuario(autenticacao));
   }
 
   int exigir(JwtAuthenticationToken autenticacao) {
     int id = usuario(autenticacao);
-    if (assinaturas.limiteGora(id) <= 0) {
+    if (!franquia.temAcesso(id)) {
       throw new RegraNegocioException(
-        "O Assistente IA requer uma assinatura paga e ativa.", HttpStatus.FORBIDDEN);
+        "O acesso inicial à Gora expirou. Escolha um plano para continuar.", HttpStatus.FORBIDDEN);
     }
     return id;
   }

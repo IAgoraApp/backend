@@ -7,5 +7,7 @@ public record PerfilResponse(
     String nome,
     String foto,
     Integer tipo,
-    boolean onboardingPendente
+    boolean onboardingPendente,
+    boolean dadosPessoaisCompletos,
+    Integer idade
 ) {}

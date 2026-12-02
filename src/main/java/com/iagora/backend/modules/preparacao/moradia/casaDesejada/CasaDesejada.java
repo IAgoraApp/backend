@@ -40,6 +40,13 @@ public class CasaDesejada {
     @Column(name = "mobilia", length = 30)
     private String mobilia;
 
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(name = "dados_anuncio")
+    private DadosAnuncio dadosAnuncio;
+
+    public DadosAnuncio getDadosAnuncio() { return dadosAnuncio; }
+    public void setDadosAnuncio(DadosAnuncio dadosAnuncio) { this.dadosAnuncio = dadosAnuncio; }
+
     public CasaDesejada() {}
 
     public Integer getId() {

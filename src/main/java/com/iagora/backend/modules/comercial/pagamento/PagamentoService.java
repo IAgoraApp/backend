@@ -149,6 +149,7 @@ public class PagamentoService {
                 throw new RegraNegocioException("Assinatura indisponível", HttpStatus.CONFLICT);
             }
             assinatura.setStatus("ativa");
+            assinatura.setInicioCiclo(agora);
             assinatura.setProximaCobranca(agora.plusMonths(1));
         } else {
             var publicacao = publicacaoService.buscarDoUsuario(item.getPublicacao().getId(), userId, true);
@@ -170,6 +171,23 @@ public class PagamentoService {
             exigirPendente(item);
             item.setStatus("cancelado");
         }
+    }
+
+    @Transactional
+    public void renovarAssinaturaEmTeste(Integer id) {
+        verificarAmbienteTeste();
+        var assinatura = assinaturaService.buscar(id);
+        entityManager.refresh(assinatura, LockModeType.PESSIMISTIC_WRITE);
+        if (!assinatura.mensalidadeVencida(LocalDateTime.now()) || !assinatura.getPlano().getAtivo()
+                || !java.util.Set.of("CASA_EM_ORDEM", "INDEPENDENCIA")
+                    .contains(java.util.Objects.toString(assinatura.getPlano().getCodigoComercial(), ""))
+                || repository.findFirstByAssinatura_IdAndStatusAndGatewayOrderByIdDesc(id, "pago", "teste").isEmpty()) return;
+        var pendente = repository.findFirstByAssinatura_IdAndStatusAndGatewayOrderByIdDesc(id, "pendente", "teste");
+        // Existing payment flows lock the payment before the subscription. Let a manual charge finish.
+        if (pendente.isPresent()) return;
+        int usuario = assinatura.getUser().getId();
+        var pagamento = cadastrar(new PagamentoRequest(null, id, null), usuario);
+        confirmar(buscar(pagamento.id()));
     }
 
     private boolean podeCobrar(Assinatura assinatura) {

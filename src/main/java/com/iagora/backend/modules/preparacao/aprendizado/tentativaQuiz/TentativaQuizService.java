@@ -2,8 +2,11 @@ package com.iagora.backend.modules.preparacao.aprendizado.tentativaQuiz;
 
 import com.iagora.backend.exception.RegraNegocioException;
 import com.iagora.backend.modules.identidade.autenticacao.UserRepository;
+import com.iagora.backend.modules.preparacao.aprendizado.alternativa.Alternativa;
+import com.iagora.backend.modules.preparacao.aprendizado.alternativa.AlternativaRepository;
 import com.iagora.backend.modules.preparacao.aprendizado.questao.QuestaoRepository;
 import com.iagora.backend.modules.preparacao.aprendizado.quiz.QuizService;
+import com.iagora.backend.modules.preparacao.aprendizado.respostaQuiz.RespostaQuiz;
 import com.iagora.backend.modules.preparacao.aprendizado.respostaQuiz.RespostaQuizRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -20,16 +23,19 @@ public class TentativaQuizService {
     private final UserRepository userRepository;
     private final QuizService quizService;
     private final QuestaoRepository questaoRepository;
+    private final AlternativaRepository alternativas;
     private final RespostaQuizRepository respostaRepository;
     private final EntityManager entityManager;
 
     public TentativaQuizService(TentativaQuizRepository repository, UserRepository userRepository,
                                 QuizService quizService, QuestaoRepository questaoRepository,
-                                RespostaQuizRepository respostaRepository, EntityManager entityManager) {
+                                AlternativaRepository alternativas, RespostaQuizRepository respostaRepository,
+                                EntityManager entityManager) {
         this.repository = repository;
         this.userRepository = userRepository;
         this.quizService = quizService;
         this.questaoRepository = questaoRepository;
+        this.alternativas = alternativas;
         this.respostaRepository = respostaRepository;
         this.entityManager = entityManager;
     }
@@ -94,7 +100,21 @@ public class TentativaQuizService {
         if (item.getPontuacao() == null) {
             throw new RegraNegocioException("Finalize a tentativa para ver o resultado", HttpStatus.CONFLICT);
         }
-        return new TentativaQuizResultadoResponse(item.getId(), item.getPontuacao(), item.getTotalQuestoes(), item.getAcertos());
+        var respostas = respostaRepository.findByTentativa_IdOrderByIdAsc(item.getId());
+        var perguntas = questaoRepository.findByQuiz_IdOrderByIdAsc(item.getQuiz().getId()).stream().map(questao -> {
+            var marcada = respostas.stream()
+                .filter(resposta -> resposta.getQuestao().getId().equals(questao.getId()))
+                .map(RespostaQuiz::getAlternativa).findFirst().orElse(null);
+            var corretas = alternativas.findByQuestao_IdOrderByIdAsc(questao.getId()).stream()
+                .filter(alternativa -> Boolean.TRUE.equals(alternativa.getCorreta()))
+                .map(Alternativa::getTexto).toList();
+            return new TentativaQuizResultadoResponse.Pergunta(questao.getId(), questao.getEnunciado(),
+                marcada != null && Boolean.TRUE.equals(marcada.getCorreta()),
+                marcada == null ? null : marcada.getTexto(), corretas);
+        }).toList();
+        return new TentativaQuizResultadoResponse(
+            item.getId(), item.getPontuacao(), item.getTotalQuestoes(), item.getAcertos(), perguntas);
+
     }
 
     private TentativaQuizResponse resposta(TentativaQuiz item) {

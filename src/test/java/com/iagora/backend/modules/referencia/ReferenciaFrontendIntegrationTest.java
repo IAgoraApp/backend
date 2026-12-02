@@ -72,7 +72,9 @@ class ReferenciaFrontendIntegrationTest {
         cliente = conta(1);
         empresa = conta(2);
         externo = conta(1);
-        perfis.save(new Perfil(users.getReferenceById(cliente), "Cliente", 1));
+        var perfil = new Perfil(users.getReferenceById(cliente), "Cliente de Teste", 1);
+        perfil.definirDadosPessoais("Cliente de Teste", "52998224725", java.time.LocalDate.of(1990, 1, 1));
+        perfis.save(perfil);
     }
 
     @Autowired private com.iagora.backend.modules.identidade.autenticacao.LoginGoogleService google;
@@ -129,7 +131,9 @@ class ReferenciaFrontendIntegrationTest {
                 {"email":"%s","senha":"%s"}
                 """.formatted(endereco, senha);
             String cadastro = mvc.perform(post("/user/register").contentType("application/json")
-                    .content("{\"email\":\"" + endereco + "\",\"senha\":\"" + senha + "\",\"tipo\":" + tipo + "}"))
+                    .content("{\"email\":\"" + endereco + "\",\"senha\":\"" + senha + "\",\"tipo\":" + tipo
+                        + (tipo == 1 ? ",\"nomeCompleto\":\"Usuário Teste\",\"cpf\":\"52998224725\",\"dataNascimento\":\"1991-01-01\"" : "")
+                        + "}"))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.confirmacaoSolicitada").value(false)).andExpect(jsonPath("$.sessao.token").isNotEmpty())
                 .andReturn().getResponse().getContentAsString();
             Integer id = JsonPath.read(cadastro, "$.id");
@@ -202,12 +206,10 @@ class ReferenciaFrontendIntegrationTest {
     }
 
     @Test
-    void cadastroProfissionalValidaCnpjETelefoneAntesDePersistir() throws Exception {
+    void cadastroProfissionalComCnpjOpcionalMantemAValidacaoDoTelefone() throws Exception {
         String modelo = """
             {"nome":"Empresa","cnpj":"%s","categoria":"Reparos","telefone":"%s","emailComercial":"empresa@referencia.test"}
             """;
-        mvc.perform(json(post("/empresas/perfil"), empresa, modelo.formatted("11111111111111", "11987654321")))
-            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.erro").value("Informe um CNPJ válido."));
         mvc.perform(json(post("/empresas/perfil"), empresa, modelo.formatted("12.ABC.345/01DE-35", "00000000000")))
             .andExpect(status().isBadRequest()).andExpect(jsonPath("$.erro").value("Informe um telefone comercial válido com DDD."));
         mvc.perform(auth(get("/empresas/meu-perfil"), empresa)).andExpect(status().isNotFound());
@@ -216,6 +218,8 @@ class ReferenciaFrontendIntegrationTest {
             .andExpect(jsonPath("$.telefone").value("11987654321"));
         mvc.perform(json(post("/empresas/perfil"), conta(2), modelo.formatted("12abc34501de35", "1134567890")))
             .andExpect(status().isConflict()).andExpect(jsonPath("$.erro").value("CNPJ já cadastrado."));
+        mvc.perform(json(post("/empresas/perfil"), conta(2), modelo.formatted("", "1134567890")))
+            .andExpect(status().isCreated()).andExpect(jsonPath("$.cnpj").doesNotExist());
     }
 
     private MockHttpServletRequestBuilder pedidoConfirmacao(String token) {
@@ -254,7 +258,7 @@ class ReferenciaFrontendIntegrationTest {
         String senha = UUID.randomUUID().toString();
         String email = UUID.randomUUID() + "@integracao.example";
         String resposta = mvc.perform(post("/user/register").contentType("application/json").content("""
-            {"email":"%s","senha":"%s","tipo":1}
+            {"email":"%s","senha":"%s","tipo":1,"nomeCompleto":"Usuário Teste","cpf":"52998224725","dataNascimento":"1991-01-01"}
             """.formatted(email, senha))).andExpect(status().isCreated())
             .andReturn().getResponse().getContentAsString();
         int conta = JsonPath.read(resposta, "$.id");
@@ -336,7 +340,7 @@ class ReferenciaFrontendIntegrationTest {
         mvc.perform(auth(get("/receitas/" + id + "/itens"), externo)).andExpect(status().isForbidden());
 
         String cadastro = mvc.perform(post("/user/register").contentType("application/json").content("""
-            {"email":"%s","senha":"%s","tipo":1}
+            {"email":"%s","senha":"%s","tipo":1,"nomeCompleto":"Usuário Teste","cpf":"52998224725","dataNascimento":"1991-01-01"}
             """.formatted(UUID.randomUUID() + "@integracao.example", UUID.randomUUID())))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         int usuario = JsonPath.read(cadastro, "$.id");
@@ -353,7 +357,7 @@ class ReferenciaFrontendIntegrationTest {
     void protegeEnderecoDaResidenciaELoteDeCustos() throws Exception {
         String email = UUID.randomUUID() + "@integracao.example";
         var cadastro = mvc.perform(post("/user/register").contentType("application/json").content("""
-            {"email":"%s","senha":"%s","tipo":1}
+            {"email":"%s","senha":"%s","tipo":1,"nomeCompleto":"Usuário Teste","cpf":"52998224725","dataNascimento":"1991-01-01"}
             """.formatted(email, UUID.randomUUID()))).andExpect(status().isCreated())
             .andReturn().getResponse().getContentAsString();
         int residente = JsonPath.read(cadastro, "$.id");
@@ -385,7 +389,7 @@ class ReferenciaFrontendIntegrationTest {
         mvc.perform(auth(delete("/enderecos/" + idEndereco), externo)).andExpect(status().isForbidden());
 
         String detalhesExternos = mvc.perform(post("/user/register").contentType("application/json").content("""
-            {"email":"%s","senha":"%s","tipo":1}
+            {"email":"%s","senha":"%s","tipo":1,"nomeCompleto":"Usuário Teste","cpf":"52998224725","dataNascimento":"1991-01-01"}
             """.formatted(UUID.randomUUID() + "@integracao.example", UUID.randomUUID())))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         int outroResidente = JsonPath.read(detalhesExternos, "$.id");
@@ -610,6 +614,13 @@ class ReferenciaFrontendIntegrationTest {
         }
         mvc.perform(auth(get("/servicos-favoritos"), cliente)).andExpect(jsonPath("$.length()").value(1));
 
+        var perfilNovo = new Perfil(users.getReferenceById(externo), "Conta de Teste", 1);
+        perfis.save(perfilNovo);
+        String contratarDireto = "/servicos/" + servico + "/contratar-direto-teste";
+        mvc.perform(json(post(contratarDireto), externo, "{}")).andExpect(status().isForbidden());
+        perfilNovo.definirDadosPessoais("Conta de Teste", "11144477735", java.time.LocalDate.now().minusYears(17));
+        perfis.save(perfilNovo);
+        mvc.perform(json(post(contratarDireto), externo, "{}")).andExpect(status().isForbidden());
         String pedido = mvc.perform(json(post("/servicos/" + servico + "/contratar-com-conversa"), cliente, """
             {"descricao":"Atendimento para meu imóvel","endereco":{"rua":"Rua Demo","bairro":"Centro",
               "cidade":"São Paulo","estado":"SP","cep":"01001-000"}}
