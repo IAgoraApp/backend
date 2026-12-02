@@ -9,5 +9,7 @@ public interface PerfilRepository extends JpaRepository<Perfil, Integer> {
 
     boolean existsByUser_Id(Integer userId);
 
+    boolean existsByCpf(String cpf);
+
     void deleteByUser_Id(Integer userId);
 }

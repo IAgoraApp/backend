@@ -14,7 +14,6 @@ class RenovacaoSessao {
   User usuario;
   @Column(nullable = false, length = 43)
   String vinculo;
-  @Column(nullable = false)
   Instant expiraEm;
 
   protected RenovacaoSessao() {}
