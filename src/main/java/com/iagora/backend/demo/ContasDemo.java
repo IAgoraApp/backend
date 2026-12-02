@@ -60,6 +60,8 @@ import org.springframework.stereotype.Service;
 @Service
 @Profile("demo & !prod & !production")
 public class ContasDemo {
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager entityManager;
     public static final String EMAIL_A = "moradia@demo.iagora.example";
     public static final String EMAIL_B = "planejamento@demo.iagora.example";
     public static final String EMAIL_C = "empresa@demo.iagora.example";
@@ -196,6 +198,7 @@ public class ContasDemo {
             "Conta fictícia do catálogo de demonstração.", "manutencao", null, null, "1134567890",
             null, null, "catalogo@demo.iagora.example", null), usuario);
         empresas.enviarValidacao(usuario);
+        entityManager.flush();
         empresas.aprovar(empresa.id());
         int vitrine = planosPublicacao.listar().stream()
             .filter(plano -> "Vitrine".equals(plano.nome()) && plano.preco().signum() == 0)
@@ -210,7 +213,9 @@ public class ContasDemo {
             "Serviço fictício para demonstrar o catálogo e a contratação simulada.", null, categoria,
             BigDecimal.valueOf(valor), "fixo", null), usuario);
         servicos.enviarValidacao(servico.id(), usuario);
+        entityManager.flush();
         servicos.aprovar(servico.id());
+        entityManager.flush();
         publicacoes.cadastrar(servico.id(), new PublicacaoServicoRequest(vitrine), usuario);
     }
 
