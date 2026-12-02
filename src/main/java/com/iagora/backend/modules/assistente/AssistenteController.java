@@ -4,6 +4,7 @@ import com.iagora.backend.exception.RegraNegocioException;
 import com.iagora.backend.modules.casa.casa.CasaController;
 import com.iagora.backend.modules.casa.cozinha.estoqueItem.EstoqueItemController;
 import com.iagora.backend.modules.casa.cozinha.compras.ComprasController;
+import com.iagora.backend.modules.casa.limpeza.comodo.ComodoController;
 import com.iagora.backend.modules.casa.limpeza.limpeza.LimpezaController;
 import com.iagora.backend.modules.preparacao.jornada.jornada.JornadaController;
 import com.iagora.backend.modules.casa.cozinha.produto.ProdutoController;
@@ -40,6 +41,7 @@ import java.time.ZoneId;
 import java.util.HashSet;
 import java.util.stream.IntStream;
 import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.JsonNode;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.CacheControl;
@@ -53,6 +55,8 @@ import org.springframework.web.bind.annotation.*;
 public class AssistenteController {
 
   private final GeminiService gemini;
+  @org.springframework.beans.factory.annotation.Value("${iagora.assistente.demo-publico:false}")
+  private boolean demoPublico;
   private final AcessoAssistente acesso;
   private final FranquiaGora franquia;
   private static final ZoneId FUSO = ZoneId.of("America/Sao_Paulo");
@@ -64,6 +68,7 @@ public class AssistenteController {
   private final CasaController casas;
   private final ComprasController compras;
   private final LimpezaController limpezas;
+  private final ComodoController comodos;
   private final JornadaController jornadas;
   private final EstoqueItemController estoque;
   private final ProdutoController produtos;
@@ -80,6 +85,7 @@ public class AssistenteController {
       CasaController casas, EstoqueItemController estoque, ProdutoController produtos,
       CategoriaFinancasService categoriasFinancas, EntityManager entityManager,
       ComprasController compras, LimpezaController limpezas, JornadaController jornadas,
+      ComodoController comodos,
       PerfilRepository perfis, RecorrenciaTarefaService recorrencias, com.iagora.backend.modules.preparacao.moradia.casaDesejada.CasaDesejadaService imoveis) {
     this.gemini = gemini;
     this.acesso = acesso;
@@ -92,6 +98,7 @@ public class AssistenteController {
     this.casas = casas;
     this.compras = compras;
     this.limpezas = limpezas;
+    this.comodos = comodos;
     this.jornadas = jornadas;
     this.estoque = estoque;
     this.produtos = produtos;
@@ -109,7 +116,12 @@ public class AssistenteController {
 
   public record Pedido(
       @NotNull @Size(min = 1, max = 9) List<@NotNull @Valid Mensagem> mensagens,
-      Boolean preparacao) {}
+      Boolean preparacao,
+      JsonNode contextoDemo) {
+    public Pedido(List<Mensagem> mensagens, Boolean preparacao) {
+      this(mensagens, preparacao, null);
+    }
+  }
 
   public record SituacaoAcesso(boolean permitido) {}
 
@@ -146,6 +158,26 @@ public class AssistenteController {
       }
       throw falha;
     }
+  }
+
+  @PostMapping("/demo/conversas")
+  public ResponseEntity<GeminiService.Resposta> conversarNaDemo(@Valid @RequestBody Pedido pedido) {
+    if (!demoPublico) {
+      throw new RegraNegocioException("A demonstração pública do assistente está desativada.",
+        HttpStatus.NOT_FOUND);
+    }
+    if (!pedido.mensagens().getLast().papel().equals("usuario")) {
+      throw new RegraNegocioException("Envie uma mensagem para o assistente.", HttpStatus.BAD_REQUEST);
+    }
+    gemini.verificarConfiguracao();
+    var pedidoDemo = new Pedido(pedido.mensagens(), pedido.preparacao());
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+      .body(gemini.responder(pedidoDemo, contextoSeguroDemo(pedido.contextoDemo())));
+  }
+
+  private static Object contextoSeguroDemo(JsonNode contexto) {
+    return contexto != null && contexto.isObject()
+      ? contexto : Map.of("perfil", "demonstração sem dados pessoais");
   }
 
   public record NovaTarefa(@NotBlank @Size(max = 150) String nome,
@@ -235,10 +267,13 @@ public class AssistenteController {
         .flatMap(casa -> estoque.buscarPorCasaId(casa.id()).stream())
         .limit(30).map(item -> Map.of("produto", produtos.buscarPorId(item.produtoId()).nome(),
           "quantidadeEmEstoque", item.quantidade())).toList(),
-      "compras", moradias.stream().flatMap(casa -> compras.buscarPorCasaId(casa.id()).stream())
-        .limit(20).map(lista -> lista.nome()).toList(),
-      "limpeza", moradias.stream().flatMap(casa -> limpezas.buscarPorCasaId(casa.id()).stream())
-        .limit(20).map(l -> Map.of("nome", l.nome(), "proximaVez", l.proximaVez() == null ? "" : l.proximaVez().toString())).toList(),
+      "compras", Map.of("listas", moradias.stream().flatMap(casa -> compras.buscarPorCasaId(casa.id()).stream())
+        .limit(20).map(lista -> Map.of("id", lista.id(), "nome", lista.nome())).toList()),
+      "limpeza", Map.of(
+        "atividades", moradias.stream().flatMap(casa -> limpezas.buscarPorCasaId(casa.id()).stream())
+          .limit(20).map(l -> Map.of("nome", l.nome(), "proximaVez", l.proximaVez() == null ? "" : l.proximaVez().toString())).toList(),
+        "comodos", moradias.stream().flatMap(casa -> comodos.buscarPorCasaId(casa.id()).stream())
+          .limit(40).map(comodo -> Map.of("id", comodo.id(), "nome", comodo.nome())).toList()),
       "jornadas", jornadas.listarPorUsuario(usuario, autenticacao).stream().limit(20)
         .map(j -> Map.of("nome", j.nome(), "status", j.status() == null ? "" : j.status())).toList(),
       "rotina", consultarRotina(usuario, autenticacao),

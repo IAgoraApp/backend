@@ -42,6 +42,8 @@ public class SecurityConfig {
           )
           .permitAll()
           .requestMatchers(
+            "/assistente/demo/conversas",
+            "/demo/login",
             "/user/register",
             "/user/verify-email",
             "/user/resend-verification",

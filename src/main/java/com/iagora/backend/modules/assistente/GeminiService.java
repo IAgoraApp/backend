@@ -40,6 +40,13 @@ public class GeminiService {
     impossível de fazer sem saber esse detalhe. Uma receita culinária nunca é uma receita financeira.
     Para a Cozinha, use acao=receita e proponha um rascunho só se a pessoa pedir para guardar, salvar ou cadastrar.
     A operação só ocorre após o botão de confirmação. Nunca afirme que salvou.
+    Limpeza: use acao=limpeza, nome, comodoId e comodo de limpeza.comodos, proximaVez em YYYY-MM-DD e descricao opcional.
+    Se faltar data ou cômodo, pergunte. Não transforme limpeza em tarefa da Rotina.
+    Compras: use acao=compra, nomeItem, quantidade inteira, listaId e lista de compras.listas.
+    Se a quantidade não for dita, use 1; se faltar lista, pergunte qual lista existente usar.
+    Quando a pessoa pedir para adicionar, cadastrar, agendar ou registrar algo, prepare a ação correspondente em vez de apenas explicar onde fica a tela.
+    Se faltar informação necessária para uma ação, faça uma pergunta curta e não invente dados.
+    Nunca invente IDs. Se faltar cômodo ou lista, peça que a pessoa cadastre ou escolha um existente.
 
     Lançamentos: reconheça "Hoje recebi R$ 500 de um trabalho" como receita e "Acabei de gastar R$ 80 no mercado" como despesa.
     Use nome, tipo, valor numérico positivo em reais, data ISO YYYY-MM-DD e pago (true para gasto pago ou dinheiro recebido).
@@ -93,7 +100,7 @@ public class GeminiService {
   private static final Map<String, Object> ESQUEMA = objeto(
     Map.of(
       "texto", TEXTO,
-      "acao", Map.of("type", "string", "enum", List.of("orientacao", "tarefa", "lancamento", "receita")),
+      "acao", Map.of("type", "string", "enum", List.of("orientacao", "tarefa", "lancamento", "receita", "limpeza", "compra")),
       "categoriaSolicitada", TEXTO,
       "paginas", lista(Map.of("type", "string", "enum", RespostaAssistente.PAGINAS.keySet())),
       "receita", ESQUEMA_RECEITA,
@@ -103,7 +110,11 @@ public class GeminiService {
       "tarefa", objeto(Map.of("nome", TEXTO, "descricao", TEXTO, "prazo", TEXTO,
         "categoriaId", Map.of("type", "integer"),
         "frequencia", Map.of("type", "string", "enum", List.of("unica", "diaria", "semanal", "mensal"))),
-        "nome", "prazo", "categoriaId", "frequencia")),
+        "nome", "prazo", "categoriaId", "frequencia"),
+      "limpeza", objeto(Map.of("nome", TEXTO, "descricao", TEXTO, "comodoId", Map.of("type", "integer"),
+        "comodo", TEXTO, "proximaVez", TEXTO), "nome", "comodoId", "comodo", "proximaVez"),
+      "compra", objeto(Map.of("nomeItem", TEXTO, "quantidade", Map.of("type", "integer"),
+        "listaId", Map.of("type", "integer"), "lista", TEXTO), "nomeItem", "quantidade", "listaId", "lista")),
     "texto", "acao");
 
   private final HttpClient http;
@@ -126,9 +137,13 @@ public class GeminiService {
 
   public record Link(String titulo, String rota) {}
   public record Resposta(String texto, List<Link> links, JsonNode receita, JsonNode tarefa,
-                         JsonNode lancamento, JsonNode receitaSugerida) {
+                         JsonNode lancamento, JsonNode receitaSugerida, JsonNode limpeza, JsonNode compra) {
+    public Resposta(String texto, List<Link> links, JsonNode receita, JsonNode tarefa,
+        JsonNode lancamento, JsonNode receitaSugerida) {
+      this(texto, links, receita, tarefa, lancamento, receitaSugerida, null, null);
+    }
     public Resposta(String texto, List<Link> links, JsonNode receita, JsonNode tarefa, JsonNode lancamento) {
-      this(texto, links, receita, tarefa, lancamento, null);
+      this(texto, links, receita, tarefa, lancamento, null, null, null);
     }
   }
 

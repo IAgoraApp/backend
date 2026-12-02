@@ -63,6 +63,8 @@ final class RespostaAssistente {
         JsonNode tarefa = acao.equals("tarefa") ? saida.path("tarefa") : null;
         JsonNode lancamento = acao.equals("lancamento") ? saida.path("lancamento") : null;
         JsonNode receita = acao.equals("receita") ? saida.get("receita") : null;
+        JsonNode limpeza = acao.equals("limpeza") ? saida.path("limpeza") : null;
+        JsonNode compra = acao.equals("compra") ? saida.path("compra") : null;
         if (receita != null && receita.isObject() && !ReceitaOrientacao.pediuSalvar(pedido)) {
             var orientacao = ReceitaOrientacao.montar(receita);
             if (orientacao != null) return orientacao;
@@ -98,6 +100,26 @@ final class RespostaAssistente {
                 }
                 receita = null;
             }
+        } else if (limpeza != null && limpeza.isObject()) {
+            var comodo = localizar(dados.path("limpeza").path("comodos"), limpeza.path("comodoId").asInt(0));
+            if (comodo == null || !normalizar(comodo.path("nome").asText())
+                .equals(normalizar(limpeza.path("comodo").asText()))) {
+                limpeza = null;
+                mensagem = "Não encontrei esse cômodo na sua conta. Escolha um cômodo cadastrado na área Limpeza.";
+            } else {
+                mensagem = "Confira o cômodo e a data antes de adicionar a atividade de limpeza.";
+                incluir(links, "limpeza");
+            }
+        } else if (compra != null && compra.isObject()) {
+            var lista = localizar(dados.path("compras").path("listas"), compra.path("listaId").asInt(0));
+            if (lista == null || !normalizar(lista.path("nome").asText())
+                .equals(normalizar(compra.path("lista").asText()))) {
+                compra = null;
+                mensagem = "Não encontrei essa lista na sua conta. Escolha uma lista cadastrada na Cozinha.";
+            } else {
+                mensagem = "Confira o item, a quantidade e a lista antes de adicionar.";
+                incluir(links, "compras");
+            }
         } else if (receita != null && receita.isObject()) {
             mensagem = "Confira a receita antes de salvar como rascunho na Cozinha.";
         }
@@ -112,7 +134,15 @@ final class RespostaAssistente {
         }
         return new Resposta(mensagem, links.values().stream().limit(4).toList(),
             receita, tarefa != null && tarefa.isObject() ? tarefa : null,
-            lancamento != null && lancamento.isObject() ? lancamento : null);
+            lancamento != null && lancamento.isObject() ? lancamento : null, null,
+            limpeza != null && limpeza.isObject() ? limpeza : null,
+            compra != null && compra.isObject() ? compra : null);
+    }
+
+    private static JsonNode localizar(JsonNode itens, int id) {
+        if (id < 1 || !itens.isArray()) return null;
+        for (JsonNode item : itens) if (item.path("id").asInt() == id) return item;
+        return null;
     }
 
     private static boolean mesmoHorario(String horario, String prazo) {

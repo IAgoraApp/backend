@@ -14,7 +14,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 @Service
-class RenovacaoSessaoService {
+public class RenovacaoSessaoService {
   private final RenovacaoSessaoRepository sessoes;
   private final UserRepository usuarios;
   private final AuthService auth;

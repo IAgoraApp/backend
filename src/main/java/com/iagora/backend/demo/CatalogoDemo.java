@@ -19,7 +19,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 @Service
-@Profile("demo & !prod & !production")
+@Profile("!prod & !production")
 public class CatalogoDemo {
     private final CatalogoInicialReceitas catalogo;
     private final AulaService aulas;
@@ -45,6 +45,13 @@ public class CatalogoDemo {
         catalogo.produto("Detergente neutro", 500, "ml");
         catalogo.produto("Sabão líquido para roupas", 1000, "ml");
         catalogo.produto("Sabonete neutro", 90, "g");
+        catalogo.produto("Leite integral", 1000, "ml");
+        catalogo.produto("Café moído", 500, "g");
+        catalogo.produto("Macarrão", 500, "g");
+        catalogo.produto("Feijão carioca", 1000, "g");
+        catalogo.produto("Óleo de soja", 900, "ml");
+        catalogo.produto("Papel higiênico", 4, "un");
+        catalogo.produto("Esponja multiuso", 1, "un");
 
         aula("Organize a primeira semana na casa", "moradia",
             "Liste o que precisa funcionar no primeiro dia. Separe ferramentas, roupa de cama e itens de higiene.",

@@ -57,7 +57,7 @@ class DadosDemoIntegrationTest {
         var tabelas = new String[]{"users", "produto", "receitas", "receita_item", "aula", "quiz", "questao",
             "alternativa", "plano_publicacao", "plano_assinatura", "comodo", "gasto_preparacao", "servico"};
         var primeiraExecucao = java.util.Arrays.stream(tabelas).map(this::contagem).toList();
-        assertThat(primeiraExecucao).containsExactly(4, 9, 4, 8, 6, 6, 6, 18, 1, 3, 2, 1, 4);
+        assertThat(primeiraExecucao).containsExactly(4, 9, 4, 8, 6, 6, 6, 18, 1, 3, 2, 2, 4);
         dados.run(new DefaultApplicationArguments());
         assertThat(java.util.Arrays.stream(tabelas).map(this::contagem).toList()).isEqualTo(primeiraExecucao);
 

@@ -116,6 +116,15 @@ public class AuthService {
     return iniciarSessao(user);
   }
 
+  @Transactional
+  public LoginResponse logarDemo(String perfil) {
+    String email = "empresa".equalsIgnoreCase(perfil)
+      ? "empresa@demo.iagora.example" : "moradia@demo.iagora.example";
+    User user = userRepository.findByEmail(email).orElseThrow(() ->
+      new RegraNegocioException("A conta de demonstração ainda não foi preparada", HttpStatus.SERVICE_UNAVAILABLE));
+    return iniciarSessao(user);
+  }
+
   boolean senhaCorreta(User usuario, String senha) {
     return senha != null && passwordEncoder.matches(senha, usuario.getSenha());
   }

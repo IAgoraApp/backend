@@ -4,13 +4,11 @@ import jakarta.transaction.Transactional;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 @Component
-@Profile("demo & !prod & !production")
-@ConditionalOnProperty(name = "iagora.demo.enabled", havingValue = "true")
+@Profile("!prod & !production")
 public class DadosDemo implements ApplicationRunner {
     private final CatalogoDemo catalogo;
     private final ContasDemo contas;

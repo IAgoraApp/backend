@@ -29,11 +29,12 @@ Execute `./mvnw test` com Java 25. Os testes de integração usam H2 em modo MyS
 | --- | --- |
 | `GEMINI_API_KEY` | Chave do Google AI Studio, configurada apenas no ambiente do backend. |
 | `GEMINI_MODEL` | Modelo do assistente. O padrão é `gemini-3.1-flash-lite`. |
+| `IAGORA_ASSISTENTE_DEMO_PUBLICO=true` | Habilita o chat Gemini sem login para a demonstração local. Mantenha desativado em ambientes publicados. |
 | `SECURITY_JWT_ENABLED=true` | Habilita a autenticação Bearer. É o padrão da aplicação. |
 | `IAGORA_CORS_ORIGENS` | Origens CORS separadas por vírgula. |
 | `IAGORA_FRONTEND_URL` | Origem do frontend nos links de confirmação de e-mail e recuperação de senha. |
 | `MAIL_USERNAME`, `MAIL_PASSWORD` | Remetente SMTP e credencial de envio, configurados no backend. |
-| `SPRING_PROFILES_ACTIVE=demo` e `IAGORA_DEMO_ENABLED=true` | Habilitam a carga explícita do catálogo no banco de demonstração. |
+| `SPRING_PROFILES_ACTIVE=prod` ou `production` | Desativa a carga dos dados fictícios e o login público da demo. Nos demais perfis, a conta demonstrativa é preparada automaticamente. |
 | `IAGORA_ADMINISTRACAO_USUARIOS` | IDs de contas administrativas existentes, separados por vírgula. Sem valor, as operações administrativas ficam restritas. |
 | `IAGORA_PAGAMENTOS_TESTE=true` | Habilita a criação e a confirmação de cobranças simuladas. O padrão é desabilitado. |
 | `IAGORA_PAGAMENTOS_WEBHOOK_SEGREDO` | Chave de pelo menos 32 bytes codificada em Base64, usada pelo webhook de teste. |
