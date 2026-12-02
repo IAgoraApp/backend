@@ -8,7 +8,7 @@ import java.time.Period;
 import java.time.ZoneId;
 
 @Entity
-@Table(name = "perfil")
+@Table(name = "perfil", uniqueConstraints = @UniqueConstraint(name = "uk_perfil_cpf", columnNames = "cpf"))
 public class Perfil {
 
     @Id

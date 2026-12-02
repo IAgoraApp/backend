@@ -8,10 +8,8 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.HexFormat;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -22,15 +20,13 @@ class RenovacaoSessaoService {
   private final AuthService auth;
   private final JwtService jwt;
   private final SecureRandom random = new SecureRandom();
-  private final int dias;
 
   RenovacaoSessaoService(RenovacaoSessaoRepository sessoes, UserRepository usuarios,
-      AuthService auth, JwtService jwt, @Value("${iagora.sessao.renovacao-dias:7}") int dias) {
+      AuthService auth, JwtService jwt) {
     this.sessoes = sessoes;
     this.usuarios = usuarios;
     this.auth = auth;
     this.jwt = jwt;
-    this.dias = Math.max(1, Math.min(30, dias));
   }
 
   @Transactional
@@ -39,18 +35,18 @@ class RenovacaoSessaoService {
     User usuario = usuarios.findById(resposta.id()).orElseThrow(this::invalida);
     Instant agora = Instant.now();
     sessoes.limparExpiradas(usuario.getId(), agora);
-    return resposta.comRenovacao(criar(usuario, agora.plus(dias, ChronoUnit.DAYS)));
+    return resposta.comRenovacao(criar(usuario));
   }
 
   @Transactional
   public LoginResponse renovar(String segredo) {
     var anterior = sessoes.bloquear(hash(segredo)).orElseThrow(this::invalida);
-    if (!anterior.expiraEm.isAfter(Instant.now())
+    if ((anterior.expiraEm != null && !anterior.expiraEm.isAfter(Instant.now()))
         || !MessageDigest.isEqual(anterior.vinculo.getBytes(StandardCharsets.US_ASCII),
           jwt.vinculoSessao(anterior.usuario).getBytes(StandardCharsets.US_ASCII))) throw invalida();
     var resposta = auth.iniciarSessao(anterior.usuario);
     sessoes.delete(anterior);
-    return resposta.comRenovacao(criar(anterior.usuario, anterior.expiraEm));
+    return resposta.comRenovacao(criar(anterior.usuario));
   }
 
   @Transactional
@@ -58,7 +54,7 @@ class RenovacaoSessaoService {
     sessoes.bloquear(hash(segredo)).ifPresent(sessoes::delete);
   }
 
-  private String criar(User usuario, Instant expiraEm) {
+  private String criar(User usuario) {
     byte[] bytes = new byte[32];
     random.nextBytes(bytes);
     String segredo = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
@@ -66,7 +62,6 @@ class RenovacaoSessaoService {
     registro.hash = hash(segredo);
     registro.usuario = usuario;
     registro.vinculo = jwt.vinculoSessao(usuario);
-    registro.expiraEm = expiraEm;
     sessoes.save(registro);
     return segredo;
   }

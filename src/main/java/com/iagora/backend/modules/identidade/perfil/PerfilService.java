@@ -146,6 +146,9 @@ public class PerfilService {
     if (perfil.dadosPessoaisCompletos()) {
       throw new RegraNegocioException("Os dados de identificação já foram cadastrados.", HttpStatus.CONFLICT);
     }
+    if (perfilRepository.existsByCpf(documento)) {
+      throw new RegraNegocioException("CPF já cadastrado. Entre na sua conta ou recupere o acesso.", HttpStatus.CONFLICT);
+    }
     perfil.definirDadosPessoais(nome.strip(), documento, nascimento);
   }
 

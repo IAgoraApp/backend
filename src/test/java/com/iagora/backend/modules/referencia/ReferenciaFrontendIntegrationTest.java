@@ -73,7 +73,7 @@ class ReferenciaFrontendIntegrationTest {
         empresa = conta(2);
         externo = conta(1);
         var perfil = new Perfil(users.getReferenceById(cliente), "Cliente de Teste", 1);
-        perfil.definirDadosPessoais("Cliente de Teste", "52998224725", java.time.LocalDate.of(1990, 1, 1));
+        perfil.definirDadosPessoais("Cliente de Teste", cpfTeste(), java.time.LocalDate.of(1990, 1, 1));
         perfis.save(perfil);
     }
 
@@ -132,7 +132,7 @@ class ReferenciaFrontendIntegrationTest {
                 """.formatted(endereco, senha);
             String cadastro = mvc.perform(post("/user/register").contentType("application/json")
                     .content("{\"email\":\"" + endereco + "\",\"senha\":\"" + senha + "\",\"tipo\":" + tipo
-                        + (tipo == 1 ? ",\"nomeCompleto\":\"Usuário Teste\",\"cpf\":\"52998224725\",\"dataNascimento\":\"1991-01-01\"" : "")
+                        + (tipo == 1 ? ",\"nomeCompleto\":\"Usuário Teste\",\"cpf\":\"" + cpfTeste() + "\",\"dataNascimento\":\"1991-01-01\"" : "")
                         + "}"))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.confirmacaoSolicitada").value(false)).andExpect(jsonPath("$.sessao.token").isNotEmpty())
                 .andReturn().getResponse().getContentAsString();
@@ -258,8 +258,8 @@ class ReferenciaFrontendIntegrationTest {
         String senha = UUID.randomUUID().toString();
         String email = UUID.randomUUID() + "@integracao.example";
         String resposta = mvc.perform(post("/user/register").contentType("application/json").content("""
-            {"email":"%s","senha":"%s","tipo":1,"nomeCompleto":"Usuário Teste","cpf":"52998224725","dataNascimento":"1991-01-01"}
-            """.formatted(email, senha))).andExpect(status().isCreated())
+            {"email":"%s","senha":"%s","tipo":1,"nomeCompleto":"Usuário Teste","cpf":"%s","dataNascimento":"1991-01-01"}
+            """.formatted(email, senha, cpfTeste()))).andExpect(status().isCreated())
             .andReturn().getResponse().getContentAsString();
         int conta = JsonPath.read(resposta, "$.id");
         String anterior = recuperacao.criarToken(conta, email);
@@ -340,8 +340,8 @@ class ReferenciaFrontendIntegrationTest {
         mvc.perform(auth(get("/receitas/" + id + "/itens"), externo)).andExpect(status().isForbidden());
 
         String cadastro = mvc.perform(post("/user/register").contentType("application/json").content("""
-            {"email":"%s","senha":"%s","tipo":1,"nomeCompleto":"Usuário Teste","cpf":"52998224725","dataNascimento":"1991-01-01"}
-            """.formatted(UUID.randomUUID() + "@integracao.example", UUID.randomUUID())))
+            {"email":"%s","senha":"%s","tipo":1,"nomeCompleto":"Usuário Teste","cpf":"%s","dataNascimento":"1991-01-01"}
+            """.formatted(UUID.randomUUID() + "@integracao.example", UUID.randomUUID(), cpfTeste())))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         int usuario = JsonPath.read(cadastro, "$.id");
         String casas = mvc.perform(auth(get("/casas/user/" + usuario), usuario)).andReturn().getResponse().getContentAsString();
@@ -357,8 +357,8 @@ class ReferenciaFrontendIntegrationTest {
     void protegeEnderecoDaResidenciaELoteDeCustos() throws Exception {
         String email = UUID.randomUUID() + "@integracao.example";
         var cadastro = mvc.perform(post("/user/register").contentType("application/json").content("""
-            {"email":"%s","senha":"%s","tipo":1,"nomeCompleto":"Usuário Teste","cpf":"52998224725","dataNascimento":"1991-01-01"}
-            """.formatted(email, UUID.randomUUID()))).andExpect(status().isCreated())
+            {"email":"%s","senha":"%s","tipo":1,"nomeCompleto":"Usuário Teste","cpf":"%s","dataNascimento":"1991-01-01"}
+            """.formatted(email, UUID.randomUUID(), cpfTeste()))).andExpect(status().isCreated())
             .andReturn().getResponse().getContentAsString();
         int residente = JsonPath.read(cadastro, "$.id");
         var casas = mvc.perform(auth(get("/casas/user/" + residente), residente)).andExpect(status().isOk())
@@ -389,8 +389,8 @@ class ReferenciaFrontendIntegrationTest {
         mvc.perform(auth(delete("/enderecos/" + idEndereco), externo)).andExpect(status().isForbidden());
 
         String detalhesExternos = mvc.perform(post("/user/register").contentType("application/json").content("""
-            {"email":"%s","senha":"%s","tipo":1,"nomeCompleto":"Usuário Teste","cpf":"52998224725","dataNascimento":"1991-01-01"}
-            """.formatted(UUID.randomUUID() + "@integracao.example", UUID.randomUUID())))
+            {"email":"%s","senha":"%s","tipo":1,"nomeCompleto":"Usuário Teste","cpf":"%s","dataNascimento":"1991-01-01"}
+            """.formatted(UUID.randomUUID() + "@integracao.example", UUID.randomUUID(), cpfTeste())))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         int outroResidente = JsonPath.read(detalhesExternos, "$.id");
         String outrasCasas = mvc.perform(auth(get("/casas/user/" + outroResidente), outroResidente))
@@ -700,5 +700,55 @@ class ReferenciaFrontendIntegrationTest {
 
     private MockHttpServletRequestBuilder auth(MockHttpServletRequestBuilder req, int userId) {
         return req.header("Authorization", "Bearer " + jwt.gerarToken(contaAutenticada(userId)));
+    }
+    @Test
+    void rejeitaSegundoCadastroComMesmoCpfMesmoComMascara() throws Exception {
+        String cpf = cpfTeste();
+        String comMascara = cpf.replaceFirst("(\\d{3})(\\d{3})(\\d{3})(\\d{2})", "$1.$2.$3-$4");
+        String cadastro = """
+            {"email":"%s","senha":"%s","tipo":1,"nomeCompleto":"Usuário Teste","cpf":"%s","dataNascimento":"1991-01-01"}
+            """;
+        mvc.perform(post("/user/register").contentType("application/json")
+                .content(cadastro.formatted(UUID.randomUUID() + "@integracao.example", UUID.randomUUID(), cpf)))
+            .andExpect(status().isCreated());
+        mvc.perform(post("/user/register").contentType("application/json")
+                .content(cadastro.formatted(UUID.randomUUID() + "@integracao.example", UUID.randomUUID(), comMascara)))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.erro").value(org.hamcrest.Matchers.startsWith("CPF já cadastrado")));
+    }
+
+    @Test
+    void sessaoNovaRenovaSemPrazoEPermiteRevogacao() throws Exception {
+        String cadastro = mvc.perform(post("/user/register").contentType("application/json").content("""
+            {"email":"%s","senha":"%s","tipo":1,"nomeCompleto":"Usuário Teste","cpf":"%s","dataNascimento":"1991-01-01"}
+            """.formatted(UUID.randomUUID() + "@integracao.example", UUID.randomUUID(), cpfTeste())))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        int usuario = JsonPath.read(cadastro, "$.id");
+        String segredo = JsonPath.read(cadastro, "$.sessao.renovacao");
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject(
+            "select count(*) from renovacao_sessao where usuario_id = ? and expira_em is null",
+            Integer.class, usuario)).isEqualTo(1);
+        String pedido = "{\"renovacao\":\"%s\"}";
+        String resposta = mvc.perform(post("/user/renovar-sessao").contentType("application/json")
+                .content(pedido.formatted(segredo)))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String novo = JsonPath.read(resposta, "$.renovacao");
+        mvc.perform(post("/user/revogar-sessao").contentType("application/json")
+                .content(pedido.formatted(novo))).andExpect(status().isNoContent());
+        mvc.perform(post("/user/renovar-sessao").contentType("application/json")
+                .content(pedido.formatted(novo))).andExpect(status().isUnauthorized());
+    }
+
+    private static final java.util.concurrent.atomic.AtomicInteger CPFS = new java.util.concurrent.atomic.AtomicInteger(100000000);
+
+    private static String cpfTeste() {
+        String base = Integer.toString(CPFS.getAndIncrement());
+        for (int tamanho = 9; tamanho <= 10; tamanho++) {
+            int soma = 0;
+            for (int i = 0; i < tamanho; i++) soma += (base.charAt(i) - '0') * (tamanho + 1 - i);
+            int digito = 11 - soma % 11;
+            base += digito >= 10 ? 0 : digito;
+        }
+        return base;
     }
 }
